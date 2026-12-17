@@ -1,6 +1,6 @@
 ---
 title: "Economic Series Explorer"
-description: "Compare economic time series from Yahoo Finance and FRED on one date axis: indexed, as actual values or as rate of change."
+description: "Compare economic time series from Yahoo Finance and FRED on one date axis, indexed or as actual values, with their rate of change."
 format:
   html:
     page-layout: full
@@ -17,7 +17,7 @@ import {
   exportRows, toCsv, exportFileName, todayLocal, sourceCaption, exportLayout, EXPORT_TEXT, wrapText,
   parseFontFaces, pickFontFaces, fetchSeries, loadAll, failureMessage, descriptionNote,
   sliderBounds, dateToStep, stepToDate, pngFooter, descriptionLines,
-  pickerGroups, topicLabel, formatPercentChange, ROC_PERIODS, rateOfChange, rocPanels, rocTitle, rocSubtitle,
+  pickerGroups, topicLabel, formatPercentChange, ROC_PERIODS, rateOfChange, rocPanelLabel, rocNote, ROC_PANEL_HEIGHT,
   recessionsIn
 } from "./js/series.js"
 
@@ -221,18 +221,17 @@ function radioView(name, legend, options, value) {
 
 ```{ojs}
 //| echo: false
-viewof displayChoice = radioView("display", "Display",
-  [["indexed", "Indexed"], ["actual", "Actual values"], ["roc", "Rate of change"]], DEFAULT_DISPLAY)
-viewof rocPeriod = radioView("period", "Period", Object.keys(ROC_PERIODS).map((p) => [p, p]), "12M")
+viewof displayChoice = radioView("display", "Display", [["indexed", "Indexed"], ["actual", "Actual values"]], DEFAULT_DISPLAY)
 viewof scaleChoice = radioView("scale", "Y-axis scale", [["linear", "Linear"], ["log", "Log"]], "linear")
 ```
 
 ```{ojs}
 //| echo: false
-// Optional US recession bands behind every panel; off by default.
-viewof showRecessions = {
+// A checkbox as an OJS view, false by default.
+function checkView(label, className) {
   const box = html`<input type="checkbox">`;
-  const form = html`<label class="radio-item recessions-toggle">${box} US recessions</label>`;
+  const form = html`<label class="radio-item">${box} ${label}</label>`;
+  form.classList.add(className);
   form.value = false;
   box.onchange = () => {
     form.value = box.checked;
@@ -240,6 +239,19 @@ viewof showRecessions = {
   };
   return form;
 }
+```
+
+```{ojs}
+//| echo: false
+// Optional rate-of-change panel under the chart, with its period.
+viewof showRoc = checkView("Rate of change", "roc-toggle")
+viewof rocPeriod = radioView("period", "Period", Object.keys(ROC_PERIODS).map((p) => [p, p]), "12M")
+```
+
+```{ojs}
+//| echo: false
+// Optional US recession bands behind every panel; off by default.
+viewof showRecessions = checkView("US recessions", "recessions-toggle")
 ```
 
 ```{ojs}
@@ -252,8 +264,8 @@ viewof displayChoice.setState(selected.length !== 1, DISPLAY_REASON, "indexed", 
 ```{ojs}
 //| echo: false
 //| output: false
-// Period applies to Rate of change only; the choice is kept meanwhile.
-viewof rocPeriod.setState(mode !== "roc", "Period applies to Rate of change", null)
+// Period applies to the rate-of-change panel only; the choice is kept meanwhile.
+viewof rocPeriod.setState(!showRoc, "Tick Rate of change to choose its period", null)
 ```
 
 ```{ojs}
@@ -273,7 +285,10 @@ viewof scaleChoice.setState(!logState.allowed, logState.reason, "linear")
     exported.list.map((d) => d.series.id), exported.mode, exported.from, range.to, todayLocal(), ext
   );
   csv.onclick = () => {
-    const text = toCsv(exportRows(exported.mode, exported.list));
+    const text = toCsv([
+      ...exportRows(exported.mode, exported.list),
+      ...exportRows(`roc_${rocPeriod}`, exported.rocList)
+    ]);
     download(new Blob([text], { type: "text/csv" }), name("csv"));
   };
   png.onclick = async () => {
@@ -312,15 +327,22 @@ mode = displayMode(displayChoice, selected.length)
 win = effectiveStart(range.from, selectedMeta.filter((m) => !loads.failed.includes(m.id)))
 indexed = loaded.map((series) => ({ series, result: anchorAndIndex(series, win.start, range.to) }))
 shown = indexed.filter((d) => d.result)
-// Rate of change from From, computed on the raw data.
-roc = mode === "roc" ? loaded.map((series) => ({ series, points: rateOfChange(series, range.from, range.to, rocPeriod) })) : []
-rocShown = roc.filter((d) => d.points.length)
-kinds = shownKinds((mode === "roc" ? rocShown : shown).map((d) => d.series))
+kinds = shownKinds(shown.map((d) => d.series))
 actual = mode === "actual" && loaded.length ? { series: loaded[0], points: actualPoints(loaded[0], range.from, range.to) } : null
+// Rate-of-change panel: the series the main chart draws, from its start
+// date, computed on the raw data. Rate series are left out.
+rocFrom = mode === "actual" ? range.from : win.start
+rocBase = mode === "actual" ? (actual?.points.length ? [actual.series] : []) : shown.map((d) => d.series)
+roc = showRoc
+  ? rocBase.filter((s) => s.kind === "level").map((series) => ({ series, points: rateOfChange(series, rocFrom, range.to, rocPeriod) }))
+  : []
+rocShown = roc.filter((d) => d.points.length)
+rocText = showRoc
+  ? rocNote(rocBase.filter((s) => s.kind === "rate").map((s) => s.name), roc.filter((d) => !d.points.length).map((d) => d.series.name), rocPeriod)
+  : null
+rocDrawn = rocShown.length > 0
 logState = mode === "actual"
   ? logScale("actual", (actual?.points ?? []).map((p) => p.value))
-  : mode === "roc"
-  ? logScale("roc", [])
   : logScale("indexed", shown.filter((d) => d.series.kind === "level").flatMap((d) => d.result.points.map((p) => p.plotted)), {
       levelsShown: kinds.includes("level")
     })
@@ -333,16 +355,15 @@ scaleType = logState.allowed ? scaleChoice : "linear"
 // null when the chart shows a placeholder.
 exported = {
   if (selected.length === 0 || range.from > range.to || loaded.length === 0) return null;
+  // The CSV adds the rate-of-change rows (mode roc_<period>) when drawn.
+  const rocList = rocDrawn ? rocShown : [];
   if (mode === "actual") {
     return actual.points.length
-      ? { mode, from: range.from, list: [{ series: actual.series, points: actual.points }] }
+      ? { mode, from: range.from, list: [{ series: actual.series, points: actual.points }], rocList }
       : null;
   }
-  if (mode === "roc") {
-    return rocShown.length ? { mode: `roc_${rocPeriod}`, from: range.from, list: rocShown } : null;
-  }
   if (win.start > range.to || shown.length === 0) return null;
-  return { mode, from: win.start, list: shown.map(({ series, result }) => ({ series, points: result.points })) };
+  return { mode, from: win.start, list: shown.map(({ series, result }) => ({ series, points: result.points })), rocList };
 }
 ```
 
@@ -384,7 +405,6 @@ function chartContent() {
   // Nothing loaded: the failure message above stands alone.
   if (loaded.length === 0) return "";
   if (mode === "actual") return actualChart();
-  if (mode === "roc") return rocChart();
   if (win.start > range.to) {
     return html`<p class="placeholder">${
       win.mover
@@ -394,9 +414,10 @@ function chartContent() {
   }
 
   const leftOut = indexed.filter((d) => !d.result).map((d) => d.series.name);
-  const note = leftOut.length
-    ? html`<p class="chart-note">Left out (no data within 180 days of ${win.start}): ${leftOut.join(", ")}</p>`
-    : "";
+  const note = chartNote([
+    leftOut.length ? `Left out (no data within 180 days of ${win.start}): ${leftOut.join(", ")}.` : null,
+    rocText
+  ]);
   const header = html`<div class="chart-header">
     <h2 class="chart-title">Indexed performance since ${win.start}</h2>
     <p class="chart-subtitle">${chartSubtitle(kinds, win.start, win.mover)}</p>
@@ -416,11 +437,11 @@ function chartContent() {
         tipName: rate ? "Change" : "Index",
         tipFormat: rate ? formatChange : (v) => v.toFixed(1),
         xDomain: [win.start, range.to],
-        height: heights[panel.kind], showXAxis: i === all.length - 1
+        height: heights[panel.kind], showXAxis: !rocDrawn && i === all.length - 1
       }
     );
   });
-  return html`${header}${panels}${note}`;
+  return html`${header}${panels}${rocPanel([win.start, range.to])}${note}`;
 }
 ```
 
@@ -443,40 +464,34 @@ function actualChart() {
     labelKind: "actual",
     tipName: null,
     xDomain: [range.from, range.to],
-    height: 480, showXAxis: true
+    height: 480, showXAxis: !rocDrawn
   });
-  return html`${header}${chart}`;
+  return html`${header}${chart}${rocPanel([range.from, range.to])}${chartNote([rocText])}`;
 }
 ```
 
 ```{ojs}
 //| echo: false
-// Rate of change: one panel per kind, from From, against the value one
-// period earlier.
-function rocChart() {
-  const leftOut = roc.filter((d) => !d.points.length).map((d) => d.series.name);
-  const note = leftOut.length
-    ? html`<p class="chart-note">Left out (no value ${ROC_PERIODS[rocPeriod]} earlier to compare with): ${leftOut.join(", ")}</p>`
-    : "";
-  const header = html`<div class="chart-header">
-    <h2 class="chart-title">${rocTitle(rocPeriod)}</h2>
-    <p class="chart-subtitle">${rocSubtitle(kinds, rocPeriod)}</p>
-  </div>`;
-  if (rocShown.length === 0) return html`${header}${note}`;
-  const heights = panelHeights(kinds);
-  const panels = rocPanels(rocPeriod).filter((p) => kinds.includes(p.kind)).map((panel, i, all) => {
-    const rate = panel.kind === "rate";
-    return drawPanel(rocShown.filter((d) => d.series.kind === panel.kind), {
-      label: panel.label, reference: panel.reference,
-      type: "linear",
-      labelKind: rate ? "rate" : "roc",
-      tipName: "Change",
-      tipFormat: rate ? formatChange : formatPercentChange,
-      xDomain: [range.from, range.to],
-      height: heights[panel.kind], showXAxis: i === all.length - 1
-    });
+// The rate-of-change panel under the chart, on the main chart's x-domain;
+// "" when it isn't drawn.
+function rocPanel(xDomain) {
+  if (!rocDrawn) return "";
+  return drawPanel(rocShown, {
+    label: rocPanelLabel(rocPeriod), reference: 0,
+    type: "linear",
+    labelKind: "roc",
+    tipName: "Change",
+    tipFormat: formatPercentChange,
+    xDomain,
+    height: ROC_PANEL_HEIGHT, showXAxis: true
   });
-  return html`${header}${panels}${note}`;
+}
+
+// One note under the chart (the PNG reads the first .chart-note): the
+// sentences given, nulls skipped.
+function chartNote(parts) {
+  const text = parts.filter(Boolean).join(" ");
+  return text ? html`<p class="chart-note">${text}</p>` : "";
 }
 ```
 

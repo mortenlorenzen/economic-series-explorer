@@ -1,6 +1,7 @@
 # Changelog
 
 ## 2026-12-17
+- Rate-of-change panel: rate of change is now an optional panel under the chart in Indexed and Actual values, for prices and indices only; the Rate of change display option is gone
 - Picker, rate of change, recessions: series picker as one dropdown per topic in two rows, "Prices & indices" and "Rates", with colour chips for the selection; Rate of change display (12M, 1M, 1W) for 1–8 series; optional US recession shading (NBER via FRED `USREC`); new series $ / € and Chinese Yuan / $ in a Currency topic with the dollar index; copper now daily COMEX futures from Yahoo; the page opens on S&P 500 alone as actual values
 
 ## 2026-11-05

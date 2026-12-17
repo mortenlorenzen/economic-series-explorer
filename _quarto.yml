@@ -11,7 +11,7 @@ website:
   title: "Economic Series Explorer"
   site-url: "https://mortenlorenzen.github.io/economic-series-explorer/"
   repo-url: "https://github.com/mortenlorenzen/economic-series-explorer"
-  description: "Compare economic time series from Yahoo Finance and FRED on one date axis: indexed, as actual values or as rate of change."
+  description: "Compare economic time series from Yahoo Finance and FRED on one date axis, indexed or as actual values, with their rate of change."
   open-graph: true
   navbar:
     left:

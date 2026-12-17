@@ -22,7 +22,7 @@ All answered by the owner on 2026-12-17 unless marked *(spec)*.
 - **Topic rename** *(spec)*: the topic "Rates" becomes "Interest rates", so the Rates row doesn't read "Rates: Rates".
 - **Defaults**: S&P 500 only, Display = Actual values, Y-axis = Linear, Date range = 10Y.
 - **Display**: Indexed / Actual values / Rate of change. Actual values needs exactly one series and is the only option that greys out; with more than one series selected, Actual values falls back to Indexed (as before). Indexed and Rate of change take 1–8 series.
-- **Rate of change**:
+- **Rate of change** (replaced the same day by `specs/2026-12-17-roc-panel/`: a panel under the chart, Prices & indices only):
   - Prices & indices: percent change against the value one period earlier, `100 × (x_t / x_lag − 1)` (discrete, like `TTR::ROC(type = "discrete")`).
   - Rates: change in percentage points over the period, `x_t − x_lag`, in their own panel below, as in Indexed.
   - The lag is by date, not by a count of observations, so 250 or 365 points a year, monthly and quarterly data all work: `x_lag` is the last observation on or before the date one period back *(spec)*. When that observation is more than 7 days before the lag date, the point is skipped *(spec)*, so a monthly series has no 1-week change.

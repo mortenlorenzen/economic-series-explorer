@@ -14,7 +14,7 @@ This is a personal project I built to explore growth scenarios and have quick ac
 - A pipeline in R fetches every series once a day (06:00 UTC) and commits the data to the repository as JSON. The site is static; all computation runs in the browser.
 - **Indexed**: level series are set to 100 on the start date; rate series show the change from the start date in percentage points.
 - **Actual values**: one series as stored, on a linear or log scale. Inflation is stored as the year-over-year change of the consumer price index, not the index itself.
-- **Rate of change**: the change against the value 12 months, 1 month or 1 week earlier, by date, so daily, monthly and quarterly series compare alike: in percent for prices and indices, in percentage points for rates.
+- **Rate of change**: an optional panel under the chart with the percent change against the value 12 months, 1 month or 1 week earlier, by date, so daily, monthly and quarterly series compare alike. Prices and indices only: a percent change of a rate means nothing.
 - **US recessions**: optional grey bands for the NBER recession dates, from FRED (`USREC`).
 - Windows longer than ten years draw daily series as weekly averages. Indexing, rate of change and CSV export always use the full daily data.
 

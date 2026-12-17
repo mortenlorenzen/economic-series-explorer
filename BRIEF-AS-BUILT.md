@@ -38,7 +38,7 @@ A static web app for comparing economic time series on a shared date axis.
 ### In scope
 - Several series charted together, indexed to 100 at the start of a chosen date window (levels), or as percentage-point change (rates).
 - A single series charted as actual values, with a linear or log y-axis.
-- Any 1–8 series charted as their rate of change over 12 months, 1 month or 1 week.
+- An optional rate-of-change panel under the chart (12 months, 1 month or 1 week) for the Prices & indices series shown.
 - Optional shading of US recessions.
 - Twenty-two series from Yahoo Finance and FRED (§6.1), with full available history.
 - A registry file that makes adding further series a one-row change.
@@ -100,6 +100,7 @@ Built in eleven phases plus four follow-ups; every phase left the deployed site 
 - [x] More series — nine more series and the colour clash rule (§6.1, §6.6)
 - [x] R code style — `get_data.R` rewritten in tidyverse style with byte-identical output (§3)
 - [x] Picker, rate of change, recessions — dropdown picker by kind and topic, Rate of change display, US recession shading, FX series, daily copper, new defaults (§6.1–§6.7)
+- [x] Rate-of-change panel — rate of change moves from a Display option to an optional panel under the chart, Prices & indices only (§6.4, §6.5a)
 
 ## 6. Product design
 
@@ -114,7 +115,7 @@ All series are predefined, one row per series. The R script reads this file; add
 | `category` | Markets | Topic dropdown in the picker; topics show in order of first appearance within each kind |
 | `source` | `yahoo` | `yahoo` or `fred` |
 | `symbol` | `^GSPC` | Yahoo ticker or FRED series id |
-| `kind` | `level` | `level`, shown as **Prices & indices** (indexed as ratio, rate of change in %) or `rate`, shown as **Rates** (percentage-point change) |
+| `kind` | `level` | `level`, shown as **Prices & indices** (indexed as ratio; rate of change in %) or `rate`, shown as **Rates** (percentage-point change) |
 | `transform` | `none` | `none` or `yoy`; extensible later (e.g. `log`, `diff`) |
 | `unit` | Index points | Y-axis label in actual-values mode |
 | `max_stale_days` | 7 | Days before the run warns; fails at twice this |
@@ -196,9 +197,9 @@ All controls sit in one framed, light grey bar above the chart, so the chart use
 | --- | --- | --- | --- |
 | Series | One row per kind, one dropdown per topic (button "Markets (2)" opens its checkboxes); chips in line colours with × below; Deselect All | S&P 500 | A topic with both kinds (Prices) shows in both rows. One list open at a time; a click outside or Escape closes it. At most 8 selected; further boxes disabled until one is cleared |
 | Date range | Presets 1Y, 5Y, 10Y, 20Y, Max plus one slider with two handles (From, To) | 10Y | The slider spans the earliest `first_date` to the latest `last_date` in the registry, one day per step; handles can't cross; the chosen dates show beside it; arrow keys move a focused handle one day; the chart redraws when a handle is released. A preset sets both handles (To = data end) and stays highlighted until a handle moves |
-| Display | Inline radio: Indexed / Actual values / Rate of change | Actual values | Actual values is enabled only when exactly one series is selected; with more, a chosen Actual values returns to Indexed |
-| Period | Inline radio: 12M / 1M / 1W | 12M | Enabled only in Rate of change; the choice is kept while greyed out |
-| Y-axis scale | Inline radio: Linear / Log | Linear | Indexed: disabled with a tooltip when the levels panel isn't shown or any plotted *level* value is ≤ 0 (rates are always linear). Actual: when any value in the window is ≤ 0. Rate of change: always linear |
+| Display | Inline radio: Indexed / Actual values | Actual values | Actual values is enabled only when exactly one series is selected; with more, a chosen Actual values returns to Indexed |
+| Rate of change | Checkbox, then inline radio Period: 12M / 1M / 1W | Off, 12M | Adds the rate-of-change panel under the chart in Indexed and Actual values (§6.5a). Period is enabled only while the box is ticked; the choice is kept while greyed out |
+| Y-axis scale | Inline radio: Linear / Log | Linear | Indexed: disabled with a tooltip when the levels panel isn't shown or any plotted *level* value is ≤ 0 (rates are always linear). Actual: when any value in the window is ≤ 0. The rate-of-change panel is always linear |
 | US recessions | Checkbox | Off | Draws US recessions as light grey bands behind every panel; `data/recessions.json` loads the first time it is ticked |
 | Export | Buttons PNG, CSV | — | Disabled when no chart is drawn |
 
@@ -216,12 +217,12 @@ Loading: `data/series.json` loads at start. Each selected series is fetched from
 
 ### 6.5a Rate of change
 
-- Any 1–8 series, from the window's From date to To; no anchor and no effective start.
+- A panel under the chart (Indexed or Actual values), 200 px high, on the main chart's x-domain: Indexed from the effective start, Actual from From, to To. It moves the date axis to the bottom of the stack.
+- Only Prices & indices: a percent change of a rate means nothing, so rate series are left out and named in the note under the chart ("Rate of change leaves out rate series: …").
 - Lag by date, not by a count of observations: each date compares with the last observation on or before the date one period back (12 months and 1 month by calendar month, with the day clamped to the month's length; 1 week = 7 days). When that observation is more than 7 days before the lag date, the point is skipped, so monthly and quarterly series have no 1-week change, and quarterly series no 1-month change.
-- Prices & indices: `100 × (value / lagged − 1)`, in percent (as `TTR::ROC(type = "discrete")`). Rates: `value − lagged`, in percentage points.
-- Panels as in Indexed, both with a reference line at 0: "Prices & indices: % change over 12 months", "Rates: change over 12 months, pp". Always linear.
-- A series with no point in the window is left out, named in "Left out (no value 1 week earlier to compare with): …".
-- Title "Rate of change over 12 months"; subtitle "Percent change against the value 12 months earlier; rates as change in percentage points over 12 months" (the parts that apply).
+- Value: `100 × (value / lagged − 1)`, in percent (as `TTR::ROC(type = "discrete")`).
+- Label "Rate of change: % over 12 months", reference line at 0, always linear; end labels "S&P 500 (+12.3%)".
+- A series with no point in the window is named in the note: "No value 1 week earlier to compare with: …".
 
 ### 6.6 Actual values, downsampling, chart
 
@@ -233,9 +234,9 @@ Chart:
 - X-axis: date, domain = effective start to To date (actual mode: From to To), ticks adapting to window length.
 - Colours: Observable10 palette, by registry order. When two selected series would share a colour, the later one in registry order takes the first colour not yet used, so no two lines ever share one.
 - Recession bands (when ticked): light grey, the panel's full height, behind the lines, clipped to the x-domain.
-- End labels: name plus last value, decluttered so labels don't overlap, per panel. Indexed: 1 decimal ("S&P 500 (184.3)", "Unemployment Rate (+1.2 pp)"). Actual: 2 decimals ("Inflation Rate (3.72)"). Rate of change: "S&P 500 (+12.3%)", "Unemployment Rate (+0.4 pp)".
+- End labels: name plus last value, decluttered so labels don't overlap, per panel. Indexed: 1 decimal ("S&P 500 (184.3)", "Unemployment Rate (+1.2 pp)"). Actual: 2 decimals ("Inflation Rate (3.72)"). Rate-of-change panel: "S&P 500 (+12.3%)".
 - Tooltip: series name, date, plotted value and actual value. A weekly-averaged point shows "Week to <date>".
-- Title: "Indexed performance since <start date>", the series name in actual mode, or "Rate of change over <period>".
+- Title: "Indexed performance since <start date>", or the series name in actual mode.
 - Subtitle: "100 = value on <start date>; rates as change in percentage points" (the parts that apply), or "<unit>, <linear|log> scale" in actual mode.
 
 Description note: above the chart, "**Name**: description" for each selected series. More than two series → collapses into a `<details>` element listing the names.
@@ -254,7 +255,7 @@ sp500,2016-10-31,2126.15,100,indexed
 unemployment,2016-10-01,4.9,0,indexed
 ```
 
-File name: `<ids joined by +>_<mode>_<from>_<to>_<today>.csv`, e.g. `sp500+nasdaq_indexed_2016-10-31_2026-10-30_2026-10-30.csv`. The PNG uses the same name with `.png`. In Rate of change, `mode` is `roc_12M`, `roc_1M` or `roc_1W`, `value` is the stored value and `plotted` the change.
+File name: `<ids joined by +>_<mode>_<from>_<to>_<today>.csv`, e.g. `sp500+nasdaq_indexed_2016-10-31_2026-10-30_2026-10-30.csv`. The PNG uses the same name with `.png`. With the rate-of-change panel on, the CSV adds its rows with `mode` = `roc_12M`, `roc_1M` or `roc_1W`, `value` the stored value and `plotted` the change; the file name keeps the main chart's mode.
 
 | Situation | Behaviour |
 | --- | --- |
@@ -263,7 +264,7 @@ File name: `<ids joined by +>_<mode>_<from>_<to>_<today>.csv`, e.g. `sp500+nasda
 | The window ends before the effective start | Placeholder naming the series whose start date caused it, suggesting a later To date (From after To can't happen: the slider handles can't cross) |
 | Log scale with zero or negative values | Log option disabled with a tooltip; scale falls back to Linear |
 | Display set to Actual, then a second series is ticked | Display returns to Indexed automatically |
-| Rate of change with no value one period earlier (e.g. a monthly series at 1W) | Series left out; note under the chart names it |
+| Rate-of-change panel with a rate series, or a series with no value one period earlier (e.g. a monthly series at 1W) | Series left out of the panel; the note under the chart names it |
 | Recession dates fail to load | "Could not load the recession dates. Untick and tick again to retry." above the chart; the chart still draws |
 | A series fails to load | "Could not load <names>. Untick and tick again to retry." above the chart; the other series still plot |
 
@@ -312,6 +313,7 @@ File name: `<ids joined by +>_<mode>_<from>_<to>_<today>.csv`, e.g. `sp500+nasda
 - Series picker as one dropdown per topic, in two rows by kind (Prices & indices, Rates), with chips for the selection — saves space as series are added (owner, 2026-12-17; replaces the always-visible checkboxes).
 - Twenty-two series; colours re-assigned on a clash so selected lines never share one.
 - Rate of change lags by date, not by observation count — one rule for daily (250 or 365 a year), monthly and quarterly data.
+- Rate of change as a panel under the chart, for Prices & indices only — to read it next to the series, and a percent change of a rate means nothing (owner, 2026-12-17; replaces the Rate of change display).
 - Recession shading from FRED `USREC`, named in `get_data.R` because it is not a pickable series.
 - Default view: S&P 500 alone, as actual values, linear (owner, 2026-12-17).
 - R code in tidyverse style (`|>`, `<-`, snake_case); FRED stays on httr2, because quantmod's FRED method fails without an API key and a key secret isn't worth it.

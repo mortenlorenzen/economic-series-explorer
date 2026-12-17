@@ -12,7 +12,7 @@ import {
   checkSeries, fetchSeries, loadAll, failureMessage,
   descriptionNote, sliderBounds, dateToStep, stepToDate, pngFooter, descriptionLines,
   KIND_LABELS, pickerGroups, topicLabel, formatPercentChange, shiftMonths, lagDate, ROC_PERIODS,
-  rateOfChange, rocPanels, rocTitle, rocSubtitle, recessionsIn, ROC_LOG_REASON, RECESSION_CAPTION,
+  rateOfChange, rocPanelLabel, rocNote, ROC_PANEL_HEIGHT, recessionsIn, RECESSION_CAPTION,
 } from "../../js/series.js";
 
 test("level is indexed to 100 at the anchor", () => {
@@ -209,13 +209,8 @@ test("displayMode is actual only with Actual chosen and one series", () => {
   assert.equal(displayMode("indexed", 1), "indexed");
 });
 
-test("displayMode keeps rate of change for any number of series", () => {
-  assert.equal(displayMode("roc", 1), "roc");
-  assert.equal(displayMode("roc", 5), "roc");
-});
-
-test("logScale is never allowed for rate of change", () => {
-  assert.deepEqual(logScale("roc", [1, 2]), { allowed: false, reason: ROC_LOG_REASON });
+test("displayMode no longer has a rate-of-change mode", () => {
+  assert.equal(displayMode("roc", 1), "indexed");
 });
 
 test("logScale in indexed mode needs a levels panel with values above zero", () => {
@@ -704,15 +699,18 @@ test("rateOfChange skips a lag more than seven days from an observation", () => 
   assert.ok(Math.abs(points[0].plotted - 5) < 1e-9);
 });
 
-test("rocPanels, rocTitle and rocSubtitle name the period", () => {
-  assert.deepEqual(rocPanels("12M").map((p) => [p.kind, p.label, p.reference]), [
-    ["level", "Prices & indices: % change over 12 months", 0],
-    ["rate", "Rates: change over 12 months, pp", 0],
-  ]);
-  assert.equal(rocTitle("1W"), "Rate of change over 1 week");
-  assert.equal(rocSubtitle(["level", "rate"], "12M"),
-    "Percent change against the value 12 months earlier; rates as change in percentage points over 12 months");
-  assert.equal(rocSubtitle(["rate"], "1M"), "Rates as change in percentage points over 1 month");
+test("rocPanelLabel names the period", () => {
+  assert.equal(rocPanelLabel("12M"), "Rate of change: % over 12 months");
+  assert.equal(rocPanelLabel("1W"), "Rate of change: % over 1 week");
+  assert.equal(ROC_PANEL_HEIGHT, 200);
+});
+
+test("rocNote names left-out rate series and series without a lagged value", () => {
+  assert.equal(rocNote([], [], "12M"), null);
+  assert.equal(rocNote(["Unemployment Rate"], [], "12M"),
+    "Rate of change leaves out rate series: Unemployment Rate.");
+  assert.equal(rocNote(["Unemployment Rate", "Inflation Rate"], ["Real GDP"], "1W"),
+    "Rate of change leaves out rate series: Unemployment Rate, Inflation Rate. No value 1 week earlier to compare with: Real GDP.");
 });
 
 test("recessionsIn keeps overlapping periods, clipped to the window", () => {

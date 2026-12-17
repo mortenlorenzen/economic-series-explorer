@@ -15,7 +15,7 @@ A static web app for comparing economic time series on a shared date axis: marke
 ## In scope
 - Several series charted together, indexed to 100 at the start of a chosen date window (levels), or as percentage-point change (rates).
 - A single series charted as actual values, with a linear or log y-axis.
-- Any 1–8 series charted as their rate of change over 12 months, 1 month or 1 week.
+- An optional rate-of-change panel (12 months, 1 month or 1 week) under the chart, for the Prices & indices series shown.
 - Optional shading of US recessions (added 2026-12-17).
 - Twenty-two series from Yahoo Finance and FRED (BRIEF §6.1's eleven, nine added by the owner on 2026-11-02, two FX series on 2026-12-17), with full available history.
 - A registry file (`series.csv`) that makes adding further series a one-row change.
