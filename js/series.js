@@ -262,10 +262,8 @@ export function canSelect(selected, id, max = MAX_SELECTED) {
   return selected.includes(id) || selected.length < max;
 }
 
-// Actual values need exactly one series; rate of change takes any number;
-// anything else is indexed.
+// Actual values need exactly one series; anything else is indexed.
 export function displayMode(choice, selectedCount) {
-  if (choice === "roc") return "roc";
   return choice === "actual" && selectedCount === 1 ? "actual" : "indexed";
 }
 
@@ -273,10 +271,7 @@ export const DISPLAY_REASON = "Actual values need exactly one series";
 
 // Whether the log option is allowed, and why not. `values` are the plotted
 // level values in indexed mode, or the window's values in actual mode.
-export const ROC_LOG_REASON = "Rate of change is always linear";
-
 export function logScale(mode, values, { levelsShown = true } = {}) {
-  if (mode === "roc") return { allowed: false, reason: ROC_LOG_REASON };
   if (mode === "indexed" && !levelsShown) {
     return { allowed: false, reason: "Log scale applies to level series; rates are always linear" };
   }
@@ -347,26 +342,22 @@ export function rateOfChange(series, from, to, period) {
   return points;
 }
 
-// Rate-of-change panels by kind, in drawing order, both with a 0 line.
-export function rocPanels(period) {
-  return [
-    { kind: "level", label: `${KIND_LABELS.level}: % change over ${ROC_PERIODS[period]}`, reference: 0 },
-    { kind: "rate", label: `${KIND_LABELS.rate}: change over ${ROC_PERIODS[period]}, pp`, reference: 0 },
-  ];
+// The rate-of-change panel under the chart: Prices & indices only, linear,
+// with a 0 line.
+export const ROC_PANEL_HEIGHT = 200;
+
+export function rocPanelLabel(period) {
+  return `Rate of change: % over ${ROC_PERIODS[period]}`;
 }
 
-export function rocTitle(period) {
-  return `Rate of change over ${ROC_PERIODS[period]}`;
-}
-
-// "Percent change against the value 12 months earlier; rates as change in
-// percentage points", for the kinds shown.
-export function rocSubtitle(kinds, period) {
+// The rate-of-change panel's note: rate series it leaves out (a percent
+// change of a rate means nothing), and series with no value one period
+// earlier in the window. null = no note.
+export function rocNote(rateNames, noDataNames, period) {
   const parts = [];
-  if (kinds.includes("level")) parts.push(`percent change against the value ${ROC_PERIODS[period]} earlier`);
-  if (kinds.includes("rate")) parts.push(`rates as change in percentage points over ${ROC_PERIODS[period]}`);
-  const text = parts.join("; ");
-  return text.charAt(0).toUpperCase() + text.slice(1);
+  if (rateNames.length) parts.push(`Rate of change leaves out rate series: ${rateNames.join(", ")}`);
+  if (noDataNames.length) parts.push(`No value ${ROC_PERIODS[period]} earlier to compare with: ${noDataNames.join(", ")}`);
+  return parts.length ? `${parts.join(". ")}.` : null;
 }
 
 // Recession periods that overlap [from, to], clipped to it. A period's end is
