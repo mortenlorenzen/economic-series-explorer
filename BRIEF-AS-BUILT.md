@@ -1,7 +1,7 @@
 ---
 project: Economic Series Explorer
 status: built
-updated: 2026-11-02
+updated: 2026-12-17
 source: "BRIEF.md, specs/"
 ---
 
@@ -9,7 +9,7 @@ source: "BRIEF.md, specs/"
 
 <!--
 BRIEF.md is the original brief and stays as written. This file describes the app
-as built on 2026-11-02, after Phases 1–11, the tweaks and the nine extra series.
+as built on 2026-12-17, after Phases 1–11, the tweaks, the nine extra series and the picker / rate-of-change / recessions change.
 A change that alters what this brief describes updates it in the same branch.
 The reasons behind each change live in specs/ (decisions log in
 specs/tech-stack.md, one folder per feature). Where specs/ and this brief
@@ -31,14 +31,16 @@ A static web app for comparing economic time series on a shared date axis.
 - Morten, as a personal tool — published as a public site anyone can open. The about page stays short and factual; no teaching texts.
 
 ### Success looks like
-- All series in the registry (twenty) load with full history and the daily pipeline stays green.
+- All series in the registry (twenty-two) load with full history and the daily pipeline stays green.
 - Any 1–8 series can be compared indexed on one date axis, levels and rates together.
 - Adding a series is one row in `series.csv` and nothing else.
 
 ### In scope
 - Several series charted together, indexed to 100 at the start of a chosen date window (levels), or as percentage-point change (rates).
 - A single series charted as actual values, with a linear or log y-axis.
-- Twenty series from Yahoo Finance and FRED (§6.1), with full available history.
+- Any 1–8 series charted as their rate of change over 12 months, 1 month or 1 week.
+- Optional shading of US recessions.
+- Twenty-two series from Yahoo Finance and FRED (§6.1), with full available history.
 - A registry file that makes adding further series a one-row change.
 - PNG and CSV export of the current chart (§6.7).
 
@@ -68,7 +70,7 @@ Constraints:
 
 Conventions not visible in code:
 - R code: tidyverse (dplyr, purrr, readr, tibble), native pipe `|>`, `<-` assignment, snake_case.
-- The R script names no series itself; everything comes from `series.csv`.
+- The R script names no series itself; everything comes from `series.csv`. The one exception is FRED `USREC` for the recession shading, which is not a pickable series.
 - Colours are assigned by registry order, so a series keeps its colour when others are toggled; only when two selected series would share a colour does the later one take the first free colour (§6.6).
 - Indexing, anchoring, downsampling, colours and export logic live in a plain JS module (`js/series.js`) that `index.qmd` imports, so they can be tested outside the browser.
 
@@ -81,7 +83,7 @@ Conventions not visible in code:
 
 ## 5. Roadmap
 
-Built in eleven phases plus two follow-ups; every phase left the deployed site working. Details in `specs/roadmap.md`.
+Built in eleven phases plus four follow-ups; every phase left the deployed site working. Details in `specs/roadmap.md`.
 
 - [x] Phase 1 — Scaffold: Quarto site, test harness, renv, MIT licence, `build-site.yml` (§3, §4)
 - [x] Phase 2 — First series end to end: S&P 500 in `series.csv`, `get_data.R`, first chart (§6.1–§6.3)
@@ -97,6 +99,7 @@ Built in eleven phases plus two follow-ups; every phase left the deployed site w
 - [x] Tweaks — top bar with series checkboxes, date slider, PNG descriptions and footer, actual end labels at 2 decimals, About and footer text (§6.4, §6.6, §6.7)
 - [x] More series — nine more series and the colour clash rule (§6.1, §6.6)
 - [x] R code style — `get_data.R` rewritten in tidyverse style with byte-identical output (§3)
+- [x] Picker, rate of change, recessions — dropdown picker by kind and topic, Rate of change display, US recession shading, FX series, daily copper, new defaults (§6.1–§6.7)
 
 ## 6. Product design
 
@@ -107,17 +110,17 @@ All series are predefined, one row per series. The R script reads this file; add
 | Column | Example | Meaning |
 | --- | --- | --- |
 | `id` | `sp500` | File name and internal key; lowercase, no spaces |
-| `name` | S&P 500 | Label in picker, end labels and tooltip |
-| `category` | Markets | Group heading in the picker; groups show in order of first appearance |
+| `name` | S&P 500 | Label in picker, chips, end labels and tooltip |
+| `category` | Markets | Topic dropdown in the picker; topics show in order of first appearance within each kind |
 | `source` | `yahoo` | `yahoo` or `fred` |
 | `symbol` | `^GSPC` | Yahoo ticker or FRED series id |
-| `kind` | `level` | `level` (indexed as ratio) or `rate` (shown as percentage-point change) |
+| `kind` | `level` | `level`, shown as **Prices & indices** (indexed as ratio, rate of change in %) or `rate`, shown as **Rates** (percentage-point change) |
 | `transform` | `none` | `none` or `yoy`; extensible later (e.g. `log`, `diff`) |
 | `unit` | Index points | Y-axis label in actual-values mode |
 | `max_stale_days` | 7 | Days before the run warns; fails at twice this |
 | `description` | The S&P 500 tracks… | Text shown above the chart and in the PNG |
 
-Series, in registry order (start year from `data/series.json`, 2026-11-02):
+Series, in registry order (start year from `data/series.json`, 2026-12-17):
 
 | id | Name | Category | Source / symbol | Kind | Transform | Stale (days) | Start |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -127,10 +130,12 @@ Series, in registry order (start year from `data/series.json`, 2026-11-02):
 | `hsi` | Hang Seng Index | Markets | Yahoo `^HSI` | level | none | 7 | 1986 |
 | `csi300` | CSI 300 China Tracker | Markets | Yahoo `2827.HK` | level | none | 7 | 2024 |
 | `msci_acwi` | MSCI AC World ETF | Markets | Yahoo `XMAW.DE` | level | none | 7 | 2014 |
-| `dxy` | US Dollar Index | Markets | Yahoo `DX-Y.NYB` | level | none | 7 | 1971 |
+| `dxy` | US Dollar Index | Currency | Yahoo `DX-Y.NYB` | level | none | 7 | 1971 |
+| `usd_eur` | $ / € | Currency | FRED `DEXUSEU` | level | none | 14 | 1999 |
+| `cny_usd` | Chinese Yuan / $ | Currency | FRED `DEXCHUS` | level | none | 14 | 1981 |
 | `gold` | Gold | Commodities | Yahoo `GC=F` | level | none | 7 | 2000 |
 | `oil` | Crude Oil (WTI) | Commodities | FRED `DCOILWTICO` | level | none | 14 | 1986 |
-| `copper` | Copper | Commodities | FRED `PCOPPUSDM` | level | none | 100 | 1992 |
+| `copper` | Copper | Commodities | Yahoo `HG=F` | level | none | 7 | 2000 |
 | `bitcoin` | Bitcoin | Crypto | FRED `CBBTCUSD` | level | none | 7 | 2014 |
 | `gdp` | Real GDP | Output | FRED `GDPC1` | level | none | 200 | 1947 |
 | `housing` | Home Price Index | Prices | FRED `CSUSHPISA` | level | none | 130 | 1987 |
@@ -138,11 +143,11 @@ Series, in registry order (start year from `data/series.json`, 2026-11-02):
 | `cpi_dk` | Consumer Prices Denmark | Prices | FRED `CP0000DKM086NEST` | level | none | 70 | 1996 |
 | `unemployment` | Unemployment Rate | Labour | FRED `UNRATE` | rate | none | 70 | 1948 |
 | `labor_participation` | Labor Force Participation | Labour | FRED `CIVPART` | rate | none | 70 | 1948 |
-| `fedfunds` | Federal Funds Rate | Rates | FRED `FEDFUNDS` | rate | none | 70 | 1954 |
-| `treasury10yr` | 10-Year Treasury Yield | Rates | FRED `DGS10` | rate | none | 10 | 1962 |
+| `fedfunds` | Federal Funds Rate | Interest rates | FRED `FEDFUNDS` | rate | none | 70 | 1954 |
+| `treasury10yr` | 10-Year Treasury Yield | Interest rates | FRED `DGS10` | rate | none | 10 | 1962 |
 | `debt_gdp` | Federal Debt to GDP | Fiscal | FRED `GFDEGDQ188S` | rate | none | 300 | 1966 |
 
-The first eleven come from BRIEF.md; the nine others were added on 2026-11-02 (`specs/2026-11-02-more-series/`). Copper is the IMF global price `PCOPPUSDM` ("Copper" is no FRED id); Danish CPI is the Eurostat HICP, as the OECD series stopped in 2025.
+The first eleven come from BRIEF.md; nine others were added on 2026-11-02 (`specs/2026-11-02-more-series/`) and the two FX series on 2026-12-17 (`specs/2026-12-17-picker-roc-recessions/`). Copper is the daily COMEX front-month future `HG=F` in USD per pound since 2026-12-17 (before: the IMF monthly `PCOPPUSDM`); Danish CPI is the Eurostat HICP, as the OECD series stopped in 2025.
 
 Known data limits: Yahoo has `2827.HK` only from 2024-04-24, so selecting it moves the effective start there; WTI oil was negative on 2020-04-20, so Log is disabled for windows that include that day.
 
@@ -156,7 +161,8 @@ Descriptions: our own, 1–2 plain sentences each — what the series measures, 
 4. Apply `transform`: `none` passes through, `yoy` = year-over-year percentage change against the same calendar date a year earlier.
 5. Staleness: last observation older than `max_stale_days` → warning; older than twice that → the run fails.
 6. Regression check: a new file with fewer observations than the published one → the run fails.
-7. Write `data/<id>.json` and `data/series.json` (§6.3), values at 7 significant digits. All series finish before anything is written, so a failed run writes nothing.
+7. Recessions: fetch FRED `USREC` (monthly 0/1), with the same retries and a staleness limit of 100 days, and turn each run of 1s into a period from its first month to the first day of the month after its last.
+8. Write `data/<id>.json`, `data/series.json` and `data/recessions.json` (§6.3), values at 7 significant digits. Everything finishes before anything is written, so a failed run writes nothing.
 
 Fetching and transforming are separate functions, so tests run the transform and validation on saved fixture data.
 
@@ -176,20 +182,24 @@ One file per series, `data/<id>.json`, parallel-array layout:
 
 `data/series.json` holds the same metadata for all series without `dates` and `values`, in registry order; the page builds the picker from it.
 
+`data/recessions.json`: `{"source": "NBER via FRED", "symbol": "USREC", "last_date": "2026-11-01", "periods": [{"start": "2020-03-01", "end": "2020-05-01"}, …]}`; `end` is the first day after the period.
+
 Workflows:
 - `update-data.yml`: daily at 06:00 UTC (and on demand), runs `get_data.R`. When `data/` changed, it commits it on a branch as "Update series data [automated]", opens a PR into `main` and squash-merges it itself (`main` is protected and requires PRs). A failed run commits nothing.
 - `build-site.yml`: on every push to `main` and after each successful `update-data.yml` run, `quarto render` and deploy to GitHub Pages; `data/` copied into the site.
 
 ### 6.4 Top bar and loading
 
-All controls sit in one framed, light grey bar above the chart, so the chart uses the full page width. The series checkboxes form the top row; a thin line separates them from the other controls, in this order: Date range, Display, Y-axis scale, Export. The bar wraps on narrow screens. The description note, title, subtitle, panels and notes sit together in one bordered card under the bar.
+All controls sit in one framed, light grey bar above the chart, so the chart uses the full page width. The series picker forms the top rows: "Prices & indices" and "Rates", each with one dropdown button per topic, then "Selected" with the chips and Deselect All. A thin line separates them from the other controls, in this order: Date range, Display, Period, Y-axis scale, US recessions, Export. On a phone the row labels take a line of their own. The bar wraps on narrow screens. The description note, title, subtitle, panels and notes sit together in one bordered card under the bar.
 
 | Control | Type | Default | Behaviour |
 | --- | --- | --- | --- |
-| Series | Checkboxes grouped by category, always visible, with Deselect All | S&P 500, NASDAQ | At most 8 selected; further boxes disabled until one is cleared |
+| Series | One row per kind, one dropdown per topic (button "Markets (2)" opens its checkboxes); chips in line colours with × below; Deselect All | S&P 500 | A topic with both kinds (Prices) shows in both rows. One list open at a time; a click outside or Escape closes it. At most 8 selected; further boxes disabled until one is cleared |
 | Date range | Presets 1Y, 5Y, 10Y, 20Y, Max plus one slider with two handles (From, To) | 10Y | The slider spans the earliest `first_date` to the latest `last_date` in the registry, one day per step; handles can't cross; the chosen dates show beside it; arrow keys move a focused handle one day; the chart redraws when a handle is released. A preset sets both handles (To = data end) and stays highlighted until a handle moves |
-| Display | Inline radio: Indexed / Actual values | Indexed | Enabled only when exactly one series is selected; otherwise fixed to Indexed |
-| Y-axis scale | Inline radio: Linear / Log | Linear | Indexed: disabled with a tooltip when the levels panel isn't shown or any plotted *level* value is ≤ 0 (rates are always linear). Actual: when any value in the window is ≤ 0 |
+| Display | Inline radio: Indexed / Actual values / Rate of change | Actual values | Actual values is enabled only when exactly one series is selected; with more, a chosen Actual values returns to Indexed |
+| Period | Inline radio: 12M / 1M / 1W | 12M | Enabled only in Rate of change; the choice is kept while greyed out |
+| Y-axis scale | Inline radio: Linear / Log | Linear | Indexed: disabled with a tooltip when the levels panel isn't shown or any plotted *level* value is ≤ 0 (rates are always linear). Actual: when any value in the window is ≤ 0. Rate of change: always linear |
+| US recessions | Checkbox | Off | Draws US recessions as light grey bands behind every panel; `data/recessions.json` loads the first time it is ticked |
 | Export | Buttons PNG, CSV | — | Disabled when no chart is drawn |
 
 Loading: `data/series.json` loads at start. Each selected series is fetched from `data/<id>.json` in parallel (`Promise.all`) and cached in a `Map`, so re-ticking a series doesn't download it again. A failed fetch is dropped from the cache, so unticking and ticking retries it.
@@ -201,21 +211,31 @@ Loading: `data/series.json` loads at start. Each selected series is fetched from
 - **Plotted value** by `kind`:
   - `level`: 100 × value / anchor → starts at 100.
   - `rate`: value − anchor, in percentage points → starts at 0.
-- **Two panels** when both kinds are selected: identical x-domain and margins. Top: levels, "Index, start = 100", reference line at 100. Bottom: rates, "Change, percentage points", reference line at 0. A panel appears only if it has a series; levels get 60% of the height when both show.
+- **Two panels** when both kinds are selected: identical x-domain and margins. Top: levels, "Prices & indices: index, start = 100", reference line at 100. Bottom: rates, "Rates: change, percentage points", reference line at 0. A panel appears only if it has a series; levels get 60% of the height when both show.
 - **Log scale** applies to the levels panel only; rates are always linear.
+
+### 6.5a Rate of change
+
+- Any 1–8 series, from the window's From date to To; no anchor and no effective start.
+- Lag by date, not by a count of observations: each date compares with the last observation on or before the date one period back (12 months and 1 month by calendar month, with the day clamped to the month's length; 1 week = 7 days). When that observation is more than 7 days before the lag date, the point is skipped, so monthly and quarterly series have no 1-week change, and quarterly series no 1-month change.
+- Prices & indices: `100 × (value / lagged − 1)`, in percent (as `TTR::ROC(type = "discrete")`). Rates: `value − lagged`, in percentage points.
+- Panels as in Indexed, both with a reference line at 0: "Prices & indices: % change over 12 months", "Rates: change over 12 months, pp". Always linear.
+- A series with no point in the window is left out, named in "Left out (no value 1 week earlier to compare with): …".
+- Title "Rate of change over 12 months"; subtitle "Percent change against the value 12 months earlier; rates as change in percentage points over 12 months" (the parts that apply).
 
 ### 6.6 Actual values, downsampling, chart
 
 Actual-values mode (single series only): values as stored, clipped to the window, `unit` as y-axis label; no start clamping, no anchor. Log allowed when every value in the window is above zero. Rates on a linear scale start the y-axis at zero when no value is negative, with a reference line at 0.
 
-Downsampling: window longer than 10 years → daily series (median gap ≤ 7 days) drawn as weekly averages (ISO weeks, plotted at each week's last trading day). Monthly and quarterly series are never resampled. Indexing is computed on raw data first; the first point (the anchor) and the last point are always drawn exactly. CSV export uses full resolution.
+Downsampling: window longer than 10 years → daily series (median gap ≤ 7 days) drawn as weekly averages (ISO weeks, plotted at each week's last trading day). Monthly and quarterly series are never resampled. Indexing and rate of change are computed on raw data first; the first point (the anchor) and the last point are always drawn exactly. CSV export uses full resolution.
 
 Chart:
 - X-axis: date, domain = effective start to To date (actual mode: From to To), ticks adapting to window length.
 - Colours: Observable10 palette, by registry order. When two selected series would share a colour, the later one in registry order takes the first colour not yet used, so no two lines ever share one.
-- End labels: name plus last value, decluttered so labels don't overlap, per panel. Indexed: 1 decimal ("S&P 500 (184.3)", "Unemployment Rate (+1.2 pp)"). Actual: 2 decimals ("Inflation Rate (3.72)").
+- Recession bands (when ticked): light grey, the panel's full height, behind the lines, clipped to the x-domain.
+- End labels: name plus last value, decluttered so labels don't overlap, per panel. Indexed: 1 decimal ("S&P 500 (184.3)", "Unemployment Rate (+1.2 pp)"). Actual: 2 decimals ("Inflation Rate (3.72)"). Rate of change: "S&P 500 (+12.3%)", "Unemployment Rate (+0.4 pp)".
 - Tooltip: series name, date, plotted value and actual value. A weekly-averaged point shows "Week to <date>".
-- Title: "Indexed performance since <start date>", or the series name in actual mode.
+- Title: "Indexed performance since <start date>", the series name in actual mode, or "Rate of change over <period>".
 - Subtitle: "100 = value on <start date>; rates as change in percentage points" (the parts that apply), or "<unit>, <linear|log> scale" in actual mode.
 
 Description note: above the chart, "**Name**: description" for each selected series. More than two series → collapses into a `<details>` element listing the names.
@@ -224,7 +244,7 @@ Description note: above the chart, "**Name**: description" for each selected ser
 
 Both exports show the chart as on screen: same mode, window, scale and series; left-out series are not included.
 
-PNG export: one image with the title, subtitle, every panel, the left-out note, then "Name: description" for every exported series (whether or not the note is collapsed on screen), the source line ("Source: Yahoo Finance, FRED.") and a footer line `<export date> · mortenlorenzen.github.io/economic-series-explorer · © 2026 Morten Lorenzen`. Text wraps to the chart width; webfonts are inlined; rasterised at 2×.
+PNG export: one image with the title, subtitle, every panel, the left-out note, then "Name: description" for every exported series (whether or not the note is collapsed on screen), the source line ("Source: Yahoo Finance, FRED.", plus "Shaded: US recessions (NBER, via FRED)." when the bands are drawn) and a footer line `<export date> · mortenlorenzen.github.io/economic-series-explorer · © 2026 Morten Lorenzen`. Text wraps to the chart width; webfonts are inlined; rasterised at 2×.
 
 CSV export: long format, full resolution, one row per series and date:
 
@@ -234,7 +254,7 @@ sp500,2016-10-31,2126.15,100,indexed
 unemployment,2016-10-01,4.9,0,indexed
 ```
 
-File name: `<ids joined by +>_<mode>_<from>_<to>_<today>.csv`, e.g. `sp500+nasdaq_indexed_2016-10-31_2026-10-30_2026-10-30.csv`. The PNG uses the same name with `.png`.
+File name: `<ids joined by +>_<mode>_<from>_<to>_<today>.csv`, e.g. `sp500+nasdaq_indexed_2016-10-31_2026-10-30_2026-10-30.csv`. The PNG uses the same name with `.png`. In Rate of change, `mode` is `roc_12M`, `roc_1M` or `roc_1W`, `value` is the stored value and `plotted` the change.
 
 | Situation | Behaviour |
 | --- | --- |
@@ -243,13 +263,14 @@ File name: `<ids joined by +>_<mode>_<from>_<to>_<today>.csv`, e.g. `sp500+nasda
 | The window ends before the effective start | Placeholder naming the series whose start date caused it, suggesting a later To date (From after To can't happen: the slider handles can't cross) |
 | Log scale with zero or negative values | Log option disabled with a tooltip; scale falls back to Linear |
 | Display set to Actual, then a second series is ticked | Display returns to Indexed automatically |
+| Rate of change with no value one period earlier (e.g. a monthly series at 1W) | Series left out; note under the chart names it |
+| Recession dates fail to load | "Could not load the recession dates. Untick and tick again to retry." above the chart; the chart still draws |
 | A series fails to load | "Could not load <names>. Untick and tick again to retry." above the chart; the other series still plot |
 
 ### 6.8 Future extensions (not in this roadmap)
 
 - Further series: rows in `series.csv`; FRED also carries many non-US series (OECD, Eurostat, ECB).
 - More transforms: `log`, `diff`, moving averages.
-- Shaded recession periods from FRED `USREC`.
 - Shareable URLs encoding selection, window and mode in the hash.
 - Resampling all series to a common frequency, for aligned CSV export.
 
@@ -260,12 +281,12 @@ File name: `<ids joined by +>_<mode>_<from>_<to>_<today>.csv`, e.g. `sp500+nasda
 | `series.csv` | The registry |
 | `get_data.R` | The pipeline (§6.2) |
 | `index.qmd` | Controls, chart, export |
-| `js/series.js` | Indexing, anchoring, downsampling, colours, export logic — pure functions |
+| `js/series.js` | Picker groups, indexing, anchoring, rate of change, recession windows, downsampling, colours, export logic — pure functions |
 | `about.qmd` | Purpose, how it works, a sources table built from `data/series.json`, credit to potus-econ-scorecard as inspiration |
 | `run-tests.sh` | Runs all tests (§4) |
 | `_quarto.yml` | Site title, URLs, navbar (Explorer, About, GitHub), footer ("© 2026 Morten Lorenzen" · "Data: Yahoo Finance, FRED · MIT licence") |
 | `renv.lock` | Pinned R package versions |
-| `data/*.json`, `data/series.json` | Generated data |
+| `data/*.json`, `data/series.json`, `data/recessions.json` | Generated data |
 | `tests/` | `testthat` and `node --test` tests, `fixtures/` with saved data |
 | `.github/workflows/update-data.yml`, `build-site.yml` | Automation |
 | `README.md`, `CHANGELOG.md` | Project overview; one line per merged change |
@@ -287,8 +308,12 @@ File name: `<ids joined by +>_<mode>_<from>_<to>_<today>.csv`, e.g. `sp500+nasda
 - Pages on from phase 1, every phase leaves the site working — progress is visible after each merge.
 - Log scale in indexed mode depends on the levels panel only — the rates panel always contains 0 and is always linear.
 - Daily data reaches `main` through a PR the workflow opens and merges itself — a personal repo can't let GitHub Actions bypass the PR rule.
-- All controls in a top bar, series as always-visible checkboxes, a two-handle date slider instead of From/To inputs — a full-width chart (owner's tweaks).
-- Twenty series instead of eleven; colours re-assigned on a clash so selected lines never share one.
+- All controls in a top bar, a two-handle date slider instead of From/To inputs — a full-width chart (owner's tweaks).
+- Series picker as one dropdown per topic, in two rows by kind (Prices & indices, Rates), with chips for the selection — saves space as series are added (owner, 2026-12-17; replaces the always-visible checkboxes).
+- Twenty-two series; colours re-assigned on a clash so selected lines never share one.
+- Rate of change lags by date, not by observation count — one rule for daily (250 or 365 a year), monthly and quarterly data.
+- Recession shading from FRED `USREC`, named in `get_data.R` because it is not a pickable series.
+- Default view: S&P 500 alone, as actual values, linear (owner, 2026-12-17).
 - R code in tidyverse style (`|>`, `<-`, snake_case); FRED stays on httr2, because quantmod's FRED method fails without an API key and a key secret isn't worth it.
 - BRIEF.md stays as the original; this file describes the app as built.
 

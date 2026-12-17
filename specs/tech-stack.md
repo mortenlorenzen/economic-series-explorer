@@ -18,7 +18,7 @@
 
 ## Conventions not visible in code
 - R code: tidyverse (dplyr, purrr, readr, tibble), native pipe `|>`, `<-` assignment, snake_case; calls namespaced (`dplyr::filter()`), no `library()`.
-- `get_data.R` names no series itself; everything comes from `series.csv`.
+- `get_data.R` names no series itself; everything comes from `series.csv`. Exception: FRED `USREC` for the recession shading, which is not a pickable series.
 - Fetching and transforming are separate functions, so tests run transform and validation on saved fixtures.
 - Colours are assigned by registry order (Observable10), so a series keeps its colour when others are toggled; when two selected series would share a colour, the later one takes the first free colour.
 - `BRIEF.md` is the original brief and is never edited; `BRIEF-AS-BUILT.md` describes the app as built, and a change that alters what it describes updates it in the same branch.
@@ -61,3 +61,4 @@
 - 2026-11-02 — nine more series (`specs/2026-11-02-more-series/`): Hang Seng, CSI 300 tracker, MSCI ACWI ETF, gold, WTI oil, copper (`PCOPPUSDM`; "Copper" is no FRED id), Bitcoin, Danish HICP (`CP0000DKM086NEST`; the OECD CPI stopped in 2025) and the federal funds rate; new categories Commodities and Crypto; colours re-assigned on a clash so selected lines never share one.
 - 2026-11-02 — a second brief, `BRIEF-AS-BUILT.md`, describes the app as built, while `BRIEF.md` stays the untouched original: the owner wants a brief that matches the current app, and the original stays readable next to it. specs/ still wins where they differ.
 - 2026-11-02 — R code style (`specs/2026-11-02-r-style/`): tidyverse, `|>`, `<-`, snake_case, as the owner's convention. One fetcher for both sources was tried and dropped: quantmod's FRED method fails without an API key, and the owner keeps httr2 over adding a key secret.
+- 2026-12-17 — picker, rate of change, recessions (`specs/2026-12-17-picker-roc-recessions/`): `level`/`rate` shown as "Prices & indices"/"Rates"; picker as one dropdown per topic in two rows by kind, with colour chips (replaces the always-visible checkboxes); topic "Rates" renamed "Interest rates"; Rate of change as a third Display (discrete %, rates in pp), lagged by date with a 7-day tolerance instead of `TTR::ROC`'s count of observations, so daily, monthly and quarterly data share one rule; recession shading from FRED `USREC`, written by `get_data.R` to `data/recessions.json` (the one symbol it names itself, since it isn't a series); FX series `DEXUSEU`, `DEXCHUS` in a new Currency topic with the dollar index; copper on daily Yahoo `HG=F` instead of the IMF monthly price; default view S&P 500 alone, actual values, linear; one PR for all of it (owner's choice over four).

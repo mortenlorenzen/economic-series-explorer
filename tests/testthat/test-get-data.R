@@ -19,7 +19,7 @@ test_that("the real series.csv is a valid registry", {
   reg <- read_registry(test_path("..", "..", "series.csv"))
   expect_equal(reg$id, c(
     "sp500", "djia", "nasdaq", "hsi", "csi300", "msci_acwi", "dxy",
-    "gold", "oil", "copper", "bitcoin", "gdp", "housing", "inflation", "cpi_dk",
+    "usd_eur", "cny_usd", "gold", "oil", "copper", "bitcoin", "gdp", "housing", "inflation", "cpi_dk",
     "unemployment", "labor_participation", "fedfunds", "treasury10yr", "debt_gdp"
   ))
 })
@@ -251,4 +251,63 @@ test_that("run_pipeline names every failed series, without doubling ids", {
   expect_match(err, "\nb: HTTP 404")
   expect_false(grepl("a: a:", err, fixed = TRUE))
   expect_length(list.files(dir), 0)
+})
+
+usrec_fixture <- function() {
+  parse_fred_csv(paste(readLines(fixture("fred_usrec.csv")), collapse = "\n"), "USREC")
+}
+
+test_that("next_month rolls over the year", {
+  expect_equal(next_month(as.Date(c("2020-04-01", "2020-12-01"))),
+               as.Date(c("2020-05-01", "2021-01-01")))
+})
+
+test_that("recession_periods runs from the first 1 to the month after the last", {
+  periods <- recession_periods(usrec_fixture())
+  expect_equal(periods$start, c("2020-03-01", "2020-07-01"))
+  # An ongoing recession ends the month after the last observation.
+  expect_equal(periods$end, c("2020-05-01", "2020-08-01"))
+})
+
+test_that("recession_periods: no recession, no periods", {
+  df <- data.frame(date = as.Date(c("2020-01-01", "2020-02-01")), value = c(0, 0))
+  expect_equal(nrow(recession_periods(df)), 0)
+})
+
+test_that("recession_periods stops on values other than 0 and 1", {
+  df <- data.frame(date = as.Date("2020-01-01"), value = 0.5)
+  expect_error(recession_periods(df), "other than 0 and 1")
+})
+
+test_that("run_pipeline writes recessions.json with the series", {
+  dir <- withr::local_tempdir()
+  run_pipeline(pipeline_registry(), fake_fetch, dir, today = as.Date("2026-01-03"),
+               recessions = \() data.frame(date = as.Date(c("2025-11-01", "2025-12-01")), value = c(1, 0)))
+  expect_setequal(list.files(dir), c("a.json", "b.json", "series.json", "recessions.json"))
+  rec <- jsonlite::read_json(file.path(dir, "recessions.json"), simplifyVector = TRUE)
+  expect_equal(rec$symbol, "USREC")
+  expect_equal(rec$last_date, "2025-12-01")
+  expect_equal(rec$periods, data.frame(start = "2025-11-01", end = "2025-12-01"))
+})
+
+test_that("run_pipeline writes nothing when the recessions fetch fails", {
+  dir <- withr::local_tempdir()
+  err <- tryCatch(
+    run_pipeline(pipeline_registry(), fake_fetch, dir, today = as.Date("2026-01-03"),
+                 recessions = \() stop("HTTP 500")),
+    error = conditionMessage
+  )
+  expect_match(err, "^recessions failed, nothing written")
+  expect_match(err, "\nrecessions: HTTP 500")
+  expect_length(list.files(dir), 0)
+})
+
+test_that("stale recession data fails at twice its limit", {
+  dir <- withr::local_tempdir()
+  err <- tryCatch(
+    run_pipeline(pipeline_registry(), fake_fetch, dir, today = as.Date("2026-01-03"),
+                 recessions = \() data.frame(date = as.Date("2025-06-01"), value = 0)),
+    error = conditionMessage
+  )
+  expect_match(err, "recessions: last observation is 216 days old")
 })

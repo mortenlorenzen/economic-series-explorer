@@ -1,6 +1,6 @@
 # Economic Series Explorer
 
-Compare economic time series from Yahoo Finance and FRED on one date axis: indexed to a common start, or one series at a time as actual values.
+Compare economic time series from Yahoo Finance and FRED on one date axis: indexed to a common start, as rate of change, or one series at a time as actual values.
 
 **Live site:** https://mortenlorenzen.github.io/economic-series-explorer/
 
@@ -8,18 +8,21 @@ A personal project, built to explore growth scenarios and have quick access to t
 
 ## What it does
 
-- Twenty series:
-  - Markets: S&P 500, Dow Jones, NASDAQ, Hang Seng, CSI 300 China Tracker, MSCI AC World ETF, US Dollar Index
-  - Commodities: Gold, Crude Oil (WTI), Copper
+- Twenty-two series, picked from one dropdown per topic in two rows, Prices & indices and Rates:
+  - Markets: S&P 500, Dow Jones, NASDAQ, Hang Seng, CSI 300 China Tracker, MSCI AC World ETF
+  - Currency: US Dollar Index, $ / €, Chinese Yuan / $
+  - Commodities: Gold, Crude Oil (WTI), Copper (daily futures)
   - Crypto: Bitcoin
   - Output: Real GDP
   - Prices: Home Price Index, Inflation Rate, Consumer Prices Denmark
   - Labour: Unemployment Rate, Labor Force Participation
-  - Rates: Federal Funds Rate, 10-Year Treasury Yield
+  - Interest rates: Federal Funds Rate, 10-Year Treasury Yield
   - Fiscal: Federal Debt to GDP
 - Up to 8 series at once on a shared date axis. Level series are indexed to 100 on the start date. Rate series are shown as the change in percentage points, in a second panel.
-- A single series as actual values, on a linear or log scale.
-- Presets (1Y–Max) or a two-handle slider for the window. Windows over 10 years draw daily series as weekly averages, but indexing and export always use the full data.
+- A single series as actual values, on a linear or log scale (the default view: S&P 500).
+- Rate of change over 12 months, 1 month or 1 week, by date, so daily, monthly and quarterly series compare alike: percent for prices and indices, percentage points for rates.
+- Optional US recession shading (NBER dates from FRED `USREC`).
+- Presets (1Y–Max) or a two-handle slider for the window. Windows over 10 years draw daily series as weekly averages, but indexing, rate of change and export always use the full data.
 - PNG export (chart, descriptions, source, date) and CSV export (long format, full resolution).
 
 ## How it works
