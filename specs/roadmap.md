@@ -18,7 +18,8 @@ Very small phases. Each phase = one branch = one `specs/YYYY-MM-DD-feature-name/
 - [x] Tweaks — top bar with always-visible series checkboxes, two-handle date slider instead of From/To, PNG descriptions and footer line, actual end labels at 2 decimals, About and footer text (`specs/2026-11-02-tweaks/`)
 - [x] More series — nine more series (twenty in all), categories Commodities and Crypto, colours re-assigned on a clash (`specs/2026-11-02-more-series/`)
 - [x] R code style — `get_data.R` in tidyverse style, same output (`specs/2026-11-02-r-style/`)
+- [x] Picker, rate of change, recessions — dropdown picker by kind and topic, Rate of change display, US recession shading, two FX series, daily copper, new defaults (`specs/2026-12-17-picker-roc-recessions/`)
 
 ## Later / maybe
-- BRIEF §6.8: further series, more transforms, recession shading, shareable URLs, common-frequency resampling.
+- BRIEF §6.8: further series, more transforms, shareable URLs, common-frequency resampling.
 - See `specs/research/`

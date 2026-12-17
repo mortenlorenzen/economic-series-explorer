@@ -14,11 +14,13 @@ This is a personal project I built to explore growth scenarios and have quick ac
 - A pipeline in R fetches every series once a day (06:00 UTC) and commits the data to the repository as JSON. The site is static; all computation runs in the browser.
 - **Indexed**: level series are set to 100 on the start date; rate series show the change from the start date in percentage points.
 - **Actual values**: one series as stored, on a linear or log scale. Inflation is stored as the year-over-year change of the consumer price index, not the index itself.
-- Windows longer than ten years draw daily series as weekly averages. Indexing and CSV export always use the full daily data.
+- **Rate of change**: the change against the value 12 months, 1 month or 1 week earlier, by date, so daily, monthly and quarterly series compare alike: in percent for prices and indices, in percentage points for rates.
+- **US recessions**: optional grey bands for the NBER recession dates, from FRED (`USREC`).
+- Windows longer than ten years draw daily series as weekly averages. Indexing, rate of change and CSV export always use the full daily data.
 
 ## Sources
 
-Stock indices, ETFs, the dollar index and gold are daily closes from [Yahoo Finance](https://finance.yahoo.com/), adjusted for dividends and splits where Yahoo provides it; gold is the front-month futures price. All other series come from [FRED](https://fred.stlouisfed.org/), Federal Reserve Bank of St. Louis, which republishes data from sources such as the BLS, BEA, EIA, IMF, Eurostat and Coinbase.
+Stock indices, ETFs, the dollar index, gold and copper are daily closes from [Yahoo Finance](https://finance.yahoo.com/), adjusted for dividends and splits where Yahoo provides it; gold and copper are front-month futures prices. All other series come from [FRED](https://fred.stlouisfed.org/), Federal Reserve Bank of St. Louis, which republishes data from sources such as the Federal Reserve, BLS, BEA, EIA, Eurostat, Coinbase and the NBER.
 
 ```{ojs}
 //| echo: false

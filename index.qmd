@@ -1,6 +1,6 @@
 ---
 title: "Economic Series Explorer"
-description: "Compare economic time series from Yahoo Finance and FRED on one date axis, indexed or as actual values."
+description: "Compare economic time series from Yahoo Finance and FRED on one date axis: indexed, as actual values or as rate of change."
 format:
   html:
     page-layout: full
@@ -16,7 +16,9 @@ import {
   createLoader, isDaily, windowOverTenYears, downsampleWeekly,
   exportRows, toCsv, exportFileName, todayLocal, sourceCaption, exportLayout, EXPORT_TEXT, wrapText,
   parseFontFaces, pickFontFaces, fetchSeries, loadAll, failureMessage, descriptionNote,
-  sliderBounds, dateToStep, stepToDate, pngFooter, descriptionLines
+  sliderBounds, dateToStep, stepToDate, pngFooter, descriptionLines,
+  pickerGroups, topicLabel, formatPercentChange, ROC_PERIODS, rateOfChange, rocPanels, rocTitle, rocSubtitle,
+  recessionsIn
 } from "./js/series.js"
 
 registry = (await fetch("data/series.json")).json()
@@ -29,52 +31,97 @@ daily = (series) => {
   return dailyById.get(series.id);
 }
 pickable = registry
-DEFAULT_SELECTION = ["sp500", "nasdaq"]
+DEFAULT_SELECTION = ["sp500"]
+DEFAULT_DISPLAY = "actual"
 DEFAULT_PRESET = "10Y"
+// Recession dates, fetched once when the shading is first switched on.
+loadRecessions = createLoader(async () => {
+  const res = await fetch("data/recessions.json");
+  if (!res.ok) throw new Error(`recessions: HTTP ${res.status}`);
+  return res.json();
+})
 ```
 
 ::: {.controls-bar}
 
 ```{ojs}
 //| echo: false
-// Checkboxes grouped by category, in one wrapping row above the controls.
+// One row per kind (Prices & indices, Rates), one dropdown per topic with
+// the topic's checkboxes. One list open at a time; a click outside or
+// Escape closes it. `set(ids)` selects from outside (the chips below).
 viewof selected = {
   const form = html`<div class="picker"></div>`;
   form.value = DEFAULT_SELECTION.filter((id) => pickable.some((s) => s.id === id));
   const boxes = new Map();
+  const topics = [];
   const update = () => {
     for (const [id, box] of boxes) {
       box.checked = form.value.includes(id);
       box.disabled = !canSelect(form.value, id);
     }
+    for (const t of topics) t.summary.textContent = topicLabel(t.category, t.ids, form.value);
   };
-  const emit = () => {
+  form.set = (ids) => {
+    form.value = registry.map((r) => r.id).filter((id) => ids.includes(id));
     update();
     form.dispatchEvent(new Event("input", { bubbles: true }));
   };
-  for (const category of [...new Set(pickable.map((s) => s.category))]) {
-    const group = html`<fieldset class="picker-group"><legend>${category}</legend></fieldset>`;
-    for (const s of pickable.filter((s) => s.category === category)) {
-      const box = html`<input type="checkbox" value=${s.id}>`;
-      box.onchange = () => {
-        form.value = box.checked
-          ? registry.map((r) => r.id).filter((id) => id === s.id || form.value.includes(id))
-          : form.value.filter((id) => id !== s.id);
-        emit();
-      };
-      boxes.set(s.id, box);
-      group.append(html`<label class="picker-item">${box} ${s.name}</label>`);
-    }
-    form.append(group);
-  }
-  const clear = html`<button type="button" class="btn btn-sm btn-outline-secondary">Deselect All</button>`;
-  clear.onclick = () => {
-    form.value = [];
-    emit();
+  const closeAll = (except) => {
+    for (const t of topics) if (t.details !== except) t.details.open = false;
   };
-  form.append(clear);
+  for (const group of pickerGroups(pickable)) {
+    const row = html`<div class="picker-row"><span class="control-label picker-kind">${group.label}</span></div>`;
+    for (const topic of group.topics) {
+      const summary = html`<summary class="btn btn-sm btn-outline-secondary"></summary>`;
+      const menu = html`<div class="topic-menu"></div>`;
+      for (const s of topic.series) {
+        const box = html`<input type="checkbox" value=${s.id}>`;
+        box.onchange = () => form.set(box.checked ? [...form.value, s.id] : form.value.filter((id) => id !== s.id));
+        boxes.set(s.id, box);
+        menu.append(html`<label class="picker-item">${box} ${s.name}</label>`);
+      }
+      const details = html`<details class="topic">${summary}${menu}</details>`;
+      details.ontoggle = () => {
+        if (details.open) closeAll(details);
+      };
+      topics.push({ category: topic.category, ids: topic.series.map((s) => s.id), summary, details });
+      row.append(details);
+    }
+    form.append(row);
+  }
+  const onClick = (e) => {
+    if (!form.contains(e.target)) closeAll();
+  };
+  const onKey = (e) => {
+    if (e.key === "Escape") closeAll();
+  };
+  document.addEventListener("click", onClick);
+  document.addEventListener("keydown", onKey);
+  invalidation.then(() => {
+    document.removeEventListener("click", onClick);
+    document.removeEventListener("keydown", onKey);
+  });
   update();
   return form;
+}
+```
+
+```{ojs}
+//| echo: false
+// The selected series as chips in their line colours; × removes one.
+{
+  const chips = html`<div class="chips"><span class="control-label">Selected</span></div>`;
+  for (const m of selectedMeta) {
+    const chip = html`<button type="button" class="chip" aria-label=${`Remove ${m.name}`}><span class="chip-dot" style=${`background:${colorById.get(m.id)}`}></span>${m.name}<span class="chip-x" aria-hidden="true">×</span></button>`;
+    chip.onclick = () => viewof selected.set(selected.filter((id) => id !== m.id));
+    chips.append(chip);
+  }
+  if (!selectedMeta.length) chips.append(html`<span class="chips-empty">None</span>`);
+  const clear = html`<button type="button" class="btn btn-sm btn-outline-secondary">Deselect All</button>`;
+  clear.disabled = !selectedMeta.length;
+  clear.onclick = () => viewof selected.set([]);
+  chips.append(clear);
+  return chips;
 }
 ```
 
@@ -136,29 +183,35 @@ viewof range = {
 
 ```{ojs}
 //| echo: false
-// A radio group as an OJS view. setState(disabled, reason, fallback) greys it
-// out with the reason as tooltip and moves it back to `fallback`.
+// A radio group as an OJS view. setState(disabled, reason, fallback, only)
+// greys out the options in `only` (all when null) with the reason as
+// tooltip, and moves a greyed-out choice to `fallback` (null = keep it).
 function radioView(name, legend, options, value) {
   const form = html`<fieldset class="radio-group"><legend>${legend}</legend></fieldset>`;
   form.value = value;
   const emit = () => form.dispatchEvent(new Event("input", { bubbles: true }));
-  const inputs = options.map(([v, label]) => {
+  const items = options.map(([v, label]) => {
     const input = html`<input type="radio" name=${name} value=${v}>`;
     input.checked = v === value;
     input.onchange = () => {
       form.value = v;
       emit();
     };
-    form.append(html`<label class="radio-item">${input} ${label}</label>`);
-    return input;
+    const item = html`<label class="radio-item">${input} ${label}</label>`;
+    form.append(item);
+    return { input, item };
   });
-  form.setState = (disabled, reason, fallback) => {
-    for (const input of inputs) input.disabled = disabled;
-    form.title = disabled ? reason : "";
-    form.classList.toggle("disabled", disabled);
-    if (disabled && form.value !== fallback) {
+  form.setState = (disabled, reason, fallback, only = null) => {
+    const off = items.filter(({ input }) => disabled && (only === null || only.includes(input.value)));
+    for (const { input, item } of items) {
+      input.disabled = off.some((o) => o.input === input);
+      item.title = input.disabled ? reason : "";
+      item.classList.toggle("disabled", input.disabled);
+    }
+    form.classList.toggle("disabled", off.length === items.length);
+    if (fallback !== null && off.some((o) => o.input.value === form.value) && form.value !== fallback) {
       form.value = fallback;
-      for (const input of inputs) input.checked = input.value === fallback;
+      for (const { input } of items) input.checked = input.value === fallback;
       emit();
     }
   };
@@ -168,15 +221,39 @@ function radioView(name, legend, options, value) {
 
 ```{ojs}
 //| echo: false
-viewof displayChoice = radioView("display", "Display", [["indexed", "Indexed"], ["actual", "Actual values"]], "indexed")
+viewof displayChoice = radioView("display", "Display",
+  [["indexed", "Indexed"], ["actual", "Actual values"], ["roc", "Rate of change"]], DEFAULT_DISPLAY)
+viewof rocPeriod = radioView("period", "Period", Object.keys(ROC_PERIODS).map((p) => [p, p]), "12M")
 viewof scaleChoice = radioView("scale", "Y-axis scale", [["linear", "Linear"], ["log", "Log"]], "linear")
 ```
 
 ```{ojs}
 //| echo: false
+// Optional US recession bands behind every panel; off by default.
+viewof showRecessions = {
+  const box = html`<input type="checkbox">`;
+  const form = html`<label class="radio-item recessions-toggle">${box} US recessions</label>`;
+  form.value = false;
+  box.onchange = () => {
+    form.value = box.checked;
+    form.dispatchEvent(new Event("input", { bubbles: true }));
+  };
+  return form;
+}
+```
+
+```{ojs}
+//| echo: false
 //| output: false
-// Display is only open with exactly one series; otherwise back to Indexed.
-viewof displayChoice.setState(selected.length !== 1, DISPLAY_REASON, "indexed")
+// Actual values needs exactly one series; otherwise back to Indexed.
+viewof displayChoice.setState(selected.length !== 1, DISPLAY_REASON, "indexed", ["actual"])
+```
+
+```{ojs}
+//| echo: false
+//| output: false
+// Period applies to Rate of change only; the choice is kept meanwhile.
+viewof rocPeriod.setState(mode !== "roc", "Period applies to Rate of change", null)
 ```
 
 ```{ojs}
@@ -205,7 +282,7 @@ viewof scaleChoice.setState(!logState.allowed, logState.reason, "linear")
       const series = exported.list.map((d) => d.series);
       download(await chartPng(chart, {
         descriptions: descriptionLines(series),
-        caption: sourceCaption(series.map((s) => s.source)),
+        caption: sourceCaption(series.map((s) => s.source), { recessions: bandsShown }),
         footer: pngFooter(todayLocal())
       }), name("png"));
     } catch (error) {
@@ -235,13 +312,22 @@ mode = displayMode(displayChoice, selected.length)
 win = effectiveStart(range.from, selectedMeta.filter((m) => !loads.failed.includes(m.id)))
 indexed = loaded.map((series) => ({ series, result: anchorAndIndex(series, win.start, range.to) }))
 shown = indexed.filter((d) => d.result)
-kinds = shownKinds(shown.map((d) => d.series))
+// Rate of change from From, computed on the raw data.
+roc = mode === "roc" ? loaded.map((series) => ({ series, points: rateOfChange(series, range.from, range.to, rocPeriod) })) : []
+rocShown = roc.filter((d) => d.points.length)
+kinds = shownKinds((mode === "roc" ? rocShown : shown).map((d) => d.series))
 actual = mode === "actual" && loaded.length ? { series: loaded[0], points: actualPoints(loaded[0], range.from, range.to) } : null
 logState = mode === "actual"
   ? logScale("actual", (actual?.points ?? []).map((p) => p.value))
+  : mode === "roc"
+  ? logScale("roc", [])
   : logScale("indexed", shown.filter((d) => d.series.kind === "level").flatMap((d) => d.result.points.map((p) => p.plotted)), {
       levelsShown: kinds.includes("level")
     })
+// Recession periods when the shading is on: [] when off, null when the
+// file failed to load.
+recessionPeriods = showRecessions ? loadRecessions("recessions").then((r) => r.periods, () => null) : []
+bandsShown = showRecessions && Array.isArray(recessionPeriods)
 scaleType = logState.allowed ? scaleChoice : "linear"
 // What the export buttons export: the drawn series at full resolution, or
 // null when the chart shows a placeholder.
@@ -251,6 +337,9 @@ exported = {
     return actual.points.length
       ? { mode, from: range.from, list: [{ series: actual.series, points: actual.points }] }
       : null;
+  }
+  if (mode === "roc") {
+    return rocShown.length ? { mode: `roc_${rocPeriod}`, from: range.from, list: rocShown } : null;
   }
   if (win.start > range.to || shown.length === 0) return null;
   return { mode, from: win.start, list: shown.map(({ series, result }) => ({ series, points: result.points })) };
@@ -276,6 +365,8 @@ exported = {
 //| echo: false
 chart = html`<div class="chart">${
   failedNames.length ? html`<p class="load-error">${failureMessage(failedNames)}</p>` : ""
+}${
+  recessionPeriods === null ? html`<p class="load-error">Could not load the recession dates. Untick and tick again to retry.</p>` : ""
 }${chartContent()}</div>`
 ```
 
@@ -293,6 +384,7 @@ function chartContent() {
   // Nothing loaded: the failure message above stands alone.
   if (loaded.length === 0) return "";
   if (mode === "actual") return actualChart();
+  if (mode === "roc") return rocChart();
   if (win.start > range.to) {
     return html`<p class="placeholder">${
       win.mover
@@ -359,6 +451,37 @@ function actualChart() {
 
 ```{ojs}
 //| echo: false
+// Rate of change: one panel per kind, from From, against the value one
+// period earlier.
+function rocChart() {
+  const leftOut = roc.filter((d) => !d.points.length).map((d) => d.series.name);
+  const note = leftOut.length
+    ? html`<p class="chart-note">Left out (no value ${ROC_PERIODS[rocPeriod]} earlier to compare with): ${leftOut.join(", ")}</p>`
+    : "";
+  const header = html`<div class="chart-header">
+    <h2 class="chart-title">${rocTitle(rocPeriod)}</h2>
+    <p class="chart-subtitle">${rocSubtitle(kinds, rocPeriod)}</p>
+  </div>`;
+  if (rocShown.length === 0) return html`${header}${note}`;
+  const heights = panelHeights(kinds);
+  const panels = rocPanels(rocPeriod).filter((p) => kinds.includes(p.kind)).map((panel, i, all) => {
+    const rate = panel.kind === "rate";
+    return drawPanel(rocShown.filter((d) => d.series.kind === panel.kind), {
+      label: panel.label, reference: panel.reference,
+      type: "linear",
+      labelKind: rate ? "rate" : "roc",
+      tipName: "Change",
+      tipFormat: rate ? formatChange : formatPercentChange,
+      xDomain: [range.from, range.to],
+      height: heights[panel.kind], showXAxis: i === all.length - 1
+    });
+  });
+  return html`${header}${panels}${note}`;
+}
+```
+
+```{ojs}
+//| echo: false
 // One chart panel. Panels share the width and left/right margins so dates
 // line up; only the bottom one shows x ticks. `reference` null = no line.
 function drawPanel(list, { label, reference, zeroFloor = false, type, labelKind, tipName, tipFormat, xDomain, height, showXAxis }) {
@@ -399,12 +522,16 @@ function drawPanel(list, { label, reference, zeroFloor = false, type, labelKind,
   }
   channels.Value = "value";
 
+  const bands = bandsShown ? recessionsIn(recessionPeriods, xDomain[0], xDomain[1]) : [];
+
   return Plot.plot({
     width, height, marginTop, marginBottom, marginLeft, marginRight,
     x: { type: "utc", domain: xDomain.map(utc), label: null, axis: showXAxis ? "bottom" : null },
     y: { type, domain, nice: false, grid: true, label },
     color: { domain: ids, range: ids.map((id) => colorById.get(id)) },
     marks: [
+      // Recession bands span the panel's full height, behind everything.
+      bands.length ? Plot.rect(bands, { x1: (d) => utc(d.start), x2: (d) => utc(d.end), fill: "currentColor", fillOpacity: 0.09 }) : null,
       reference === null ? null : Plot.ruleY([reference], { stroke: "currentColor", strokeOpacity: 0.4 }),
       Plot.lineY(rows, { x: "date", y: "plotted", z: "id", stroke: "id", strokeWidth: 1.5 }),
       Plot.text(ends, {
@@ -581,16 +708,36 @@ main.content.column-page, #title-block-header { grid-column: screen-start-inset 
 .controls-bar .cell, .controls-bar .cell-output-display { display: flex; align-items: center; gap: 0.5rem 1.5rem; flex-wrap: wrap; overflow: visible; }
 .controls-bar .cell-output-display:empty, .controls-bar .cell:has(.cell-output-display:empty) { display: none; }
 .control-label, .controls-bar legend { font-size: 0.85rem; font-weight: 600; margin: 0 0.5rem 0 0; }
-.controls-bar .cell:has(.picker) { flex-basis: 100%; padding-bottom: 0.75rem; border-bottom: 1px solid var(--bs-border-color, #dee2e6); margin-bottom: 0.25rem; }
+.controls-bar .cell:has(.picker) { flex-basis: 100%; }
+.controls-bar .cell:has(.chips) { flex-basis: 100%; padding-bottom: 0.75rem; border-bottom: 1px solid var(--bs-border-color, #dee2e6); margin-bottom: 0.25rem; }
 /* The chart with its descriptions, title and notes as one card. */
 .chart-card { border: 1px solid var(--bs-border-color, #dee2e6); border-radius: 0.5rem; padding: 1rem 1.25rem; margin-top: 0.5rem; }
 .chart-card > .cell:last-child .chart > :last-child { margin-bottom: 0; }
-.picker { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 0.25rem 1.5rem; }
-.picker-group { margin: 0; }
-.picker-group legend { font-size: 0.85rem; font-weight: 600; margin-bottom: 0.25rem; float: none; width: auto; }
-.picker-item { display: inline-block; margin-right: 0.75rem; font-size: 0.9rem; white-space: nowrap; }
-.picker .btn { align-self: flex-end; }
-.picker-item:has(input:disabled) { opacity: 0.5; }
+.picker { display: flex; flex-direction: column; gap: 0.4rem; }
+.picker-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem; }
+.picker-kind { min-width: 8.5rem; }
+.topic { position: relative; margin: 0; }
+.topic > summary { list-style: none; }
+.topic > summary::-webkit-details-marker { display: none; }
+.topic > summary::after { content: " ▾"; }
+.topic[open] > summary { background: var(--bs-secondary-bg, #e9ecef); color: inherit; }
+.topic-menu { position: absolute; top: calc(100% + 4px); left: 0; z-index: 20; min-width: 15rem; padding: 0.4rem 0.75rem;
+  background: var(--bs-body-bg, #fff); border: 1px solid var(--bs-border-color, #dee2e6); border-radius: 0.375rem;
+  box-shadow: 0 0.5rem 1rem rgba(0, 0, 0, 0.12); }
+.picker-item { display: block; padding: 0.15rem 0; font-size: 0.9rem; white-space: nowrap; cursor: pointer; }
+.picker-item:has(input:disabled) { opacity: 0.5; cursor: default; }
+.chips { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem; }
+.chips .control-label { min-width: 8.5rem; }
+.chip { display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.1rem 0.5rem; font-size: 0.85rem;
+  color: var(--bs-body-color, #212529); background: var(--bs-body-bg, #fff); border: 1px solid var(--bs-border-color, #dee2e6); border-radius: 1rem; cursor: pointer; }
+.chip:hover { border-color: var(--bs-secondary-color, #6c757d); }
+.chip-dot { width: 0.65rem; height: 0.65rem; border-radius: 50%; }
+.chip-x { color: var(--bs-secondary-color, #6c757d); }
+/* Phone: the row labels take a line of their own. */
+@media (max-width: 576px) {
+  .picker-kind, .chips .control-label { flex-basis: 100%; min-width: 0; }
+}
+.chips-empty { font-size: 0.85rem; color: var(--bs-secondary-color, #6c757d); }
 .range { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
 .range-dates { font-size: 0.85rem; font-variant-numeric: tabular-nums; }
 .dual-range { position: relative; width: 16rem; height: 1.5rem; }
@@ -604,10 +751,10 @@ main.content.column-page, #title-block-header { grid-column: screen-start-inset 
   background: var(--bs-primary, #2780e3); border: 2px solid #fff; cursor: pointer; }
 .dual-range input[type=range]::-moz-range-track { background: none; }
 .dual-range input[type=range]:focus-visible::-webkit-slider-thumb { outline: 2px solid var(--bs-primary, #2780e3); outline-offset: 2px; }
-.radio-group { display: flex; align-items: center; gap: 0.75rem; margin: 0; }
+.radio-group { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.75rem; margin: 0; }
 .radio-group legend, .export-group legend { float: left; width: auto; padding: 0; margin-bottom: 0; }
 .radio-item { font-size: 0.9rem; white-space: nowrap; }
-.radio-group.disabled { opacity: 0.5; }
+.radio-group.disabled, .radio-item.disabled { opacity: 0.5; }
 .export-group { display: flex; align-items: center; gap: 0.25rem; margin: 0; }
 .chart-title { font-size: 1.25rem; margin: 0; }
 .chart-subtitle { color: var(--bs-secondary-color, #6c757d); margin: 0 0 0.5rem; }

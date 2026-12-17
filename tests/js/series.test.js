@@ -11,6 +11,8 @@ import {
   sourceCaption, exportLayout, EXPORT_TEXT, wrapText, parseFontFaces, pickFontFaces,
   checkSeries, fetchSeries, loadAll, failureMessage,
   descriptionNote, sliderBounds, dateToStep, stepToDate, pngFooter, descriptionLines,
+  KIND_LABELS, pickerGroups, topicLabel, formatPercentChange, shiftMonths, lagDate, ROC_PERIODS,
+  rateOfChange, rocPanels, rocTitle, rocSubtitle, recessionsIn, ROC_LOG_REASON, RECESSION_CAPTION,
 } from "../../js/series.js";
 
 test("level is indexed to 100 at the anchor", () => {
@@ -178,8 +180,8 @@ test("panelHeights gives levels 60% when both panels show", () => {
 
 test("PANELS puts levels on top with their labels and reference lines", () => {
   assert.deepEqual(PANELS.map((p) => [p.kind, p.label, p.reference]), [
-    ["level", "Index, start = 100", 100],
-    ["rate", "Change, percentage points", 0],
+    ["level", "Prices & indices: index, start = 100", 100],
+    ["rate", "Rates: change, percentage points", 0],
   ]);
 });
 
@@ -205,6 +207,15 @@ test("displayMode is actual only with Actual chosen and one series", () => {
   assert.equal(displayMode("actual", 2), "indexed");
   assert.equal(displayMode("actual", 0), "indexed");
   assert.equal(displayMode("indexed", 1), "indexed");
+});
+
+test("displayMode keeps rate of change for any number of series", () => {
+  assert.equal(displayMode("roc", 1), "roc");
+  assert.equal(displayMode("roc", 5), "roc");
+});
+
+test("logScale is never allowed for rate of change", () => {
+  assert.deepEqual(logScale("roc", [1, 2]), { allowed: false, reason: ROC_LOG_REASON });
 });
 
 test("logScale in indexed mode needs a levels panel with values above zero", () => {
@@ -585,4 +596,141 @@ test("assignColors never repeats a colour among eight series", () => {
   const ids = ["a", "b", "c", "d", "e", "f", "g", "h"];
   const index = { a: 0, b: 10, c: 1, d: 11, e: 2, f: 12, g: 19, h: 9 };
   assert.equal(new Set(assignColors(ids, (id) => index[id]).values()).size, 8);
+});
+
+// --- Picker, rate of change, recessions (specs/2026-12-17-picker-roc-recessions) ---
+
+const pickerRegistry = [
+  { id: "sp500", kind: "level", category: "Markets" },
+  { id: "dxy", kind: "level", category: "Currency" },
+  { id: "nasdaq", kind: "level", category: "Markets" },
+  { id: "housing", kind: "level", category: "Prices" },
+  { id: "inflation", kind: "rate", category: "Prices" },
+  { id: "unemployment", kind: "rate", category: "Labour" },
+];
+
+test("pickerGroups gives one row per kind, topics by first appearance", () => {
+  const groups = pickerGroups(pickerRegistry);
+  assert.deepEqual(groups.map((g) => g.label), [KIND_LABELS.level, KIND_LABELS.rate]);
+  assert.deepEqual(groups.map((g) => g.label), ["Prices & indices", "Rates"]);
+  assert.deepEqual(groups[0].topics.map((t) => [t.category, t.series.map((s) => s.id)]), [
+    ["Markets", ["sp500", "nasdaq"]], ["Currency", ["dxy"]], ["Prices", ["housing"]],
+  ]);
+  // Prices shows in both rows, each with its own kind only.
+  assert.deepEqual(groups[1].topics.map((t) => [t.category, t.series.map((s) => s.id)]), [
+    ["Prices", ["inflation"]], ["Labour", ["unemployment"]],
+  ]);
+});
+
+test("pickerGroups drops a kind with no series", () => {
+  assert.deepEqual(pickerGroups(pickerRegistry.slice(0, 2)).map((g) => g.kind), ["level"]);
+});
+
+test("the real registry gives the picker rows in the spec", () => {
+  const registry = JSON.parse(readFileSync(new URL("../../data/series.json", import.meta.url)));
+  const rows = pickerGroups(registry).map((g) => [g.label, g.topics.map((t) => t.category)]);
+  assert.deepEqual(rows, [
+    ["Prices & indices", ["Markets", "Currency", "Commodities", "Crypto", "Output", "Prices"]],
+    ["Rates", ["Prices", "Labour", "Interest rates", "Fiscal"]],
+  ]);
+});
+
+test("topicLabel counts the selected series in the topic", () => {
+  assert.equal(topicLabel("Markets", ["sp500", "nasdaq"], []), "Markets");
+  assert.equal(topicLabel("Markets", ["sp500", "nasdaq"], ["sp500", "nasdaq", "dxy"]), "Markets (2)");
+});
+
+test("formatPercentChange carries a sign and %, without -0.0", () => {
+  assert.equal(formatPercentChange(12.34), "+12.3%");
+  assert.equal(formatPercentChange(-3.06), "-3.1%");
+  assert.equal(formatPercentChange(-0.04), "+0.0%");
+  assert.equal(formatEndLabel("S&P 500", 12.34, "roc"), "S&P 500 (+12.3%)");
+});
+
+test("shiftMonths clamps the day to the target month", () => {
+  assert.equal(shiftMonths("2024-03-31", -1), "2024-02-29");
+  assert.equal(shiftMonths("2023-03-31", -1), "2023-02-28");
+  assert.equal(shiftMonths("2026-01-15", -1), "2025-12-15");
+  assert.equal(shiftMonths("2026-12-16", -12), "2025-12-16");
+  assert.equal(shiftMonths("2024-02-29", -12), "2023-02-28");
+});
+
+test("lagDate moves back 12 months, 1 month or 7 days", () => {
+  assert.deepEqual(Object.keys(ROC_PERIODS), ["12M", "1M", "1W"]);
+  assert.equal(lagDate("2026-12-16", "12M"), "2025-12-16");
+  assert.equal(lagDate("2026-12-16", "1M"), "2026-11-16");
+  assert.equal(lagDate("2026-01-03", "1W"), "2025-12-27");
+  assert.throws(() => lagDate("2026-01-03", "2Y"), /unknown period/);
+});
+
+test("rateOfChange on daily data: percent against the last day on or before the lag date", () => {
+  // 2025-01-04/05 is a weekend: 2026-01-05's lag date is a Sunday, so it
+  // uses Friday 2025-01-03.
+  const series = {
+    kind: "level",
+    dates: ["2025-01-02", "2025-01-03", "2025-01-06", "2026-01-02", "2026-01-05", "2026-01-06"],
+    values: [100, 80, 50, 110, 100, 100],
+  };
+  const points = rateOfChange(series, "2026-01-01", "2026-12-31", "12M");
+  assert.deepEqual(points.map((p) => p.date), ["2026-01-02", "2026-01-05", "2026-01-06"]);
+  assert.ok(Math.abs(points[0].plotted - 10) < 1e-9);
+  assert.ok(Math.abs(points[1].plotted - 25) < 1e-9);
+  assert.ok(Math.abs(points[2].plotted - 100) < 1e-9);
+  assert.equal(points[1].value, 100);
+});
+
+test("rateOfChange on monthly rates is the change in percentage points", () => {
+  const dates = [];
+  const values = [];
+  for (let m = 0; m < 24; m++) {
+    dates.push(shiftMonths("2024-01-01", m));
+    values.push(4 + m * 0.1);
+  }
+  const points = rateOfChange({ kind: "rate", dates, values }, "2024-01-01", "2025-12-31", "12M");
+  assert.equal(points.length, 12);
+  assert.equal(points[0].date, "2025-01-01");
+  for (const p of points) assert.ok(Math.abs(p.plotted - 1.2) < 1e-9);
+});
+
+test("rateOfChange skips a lag more than seven days from an observation", () => {
+  // Monthly data has no observation within a week of a 1-week lag.
+  const monthly = { kind: "rate", dates: ["2026-01-01", "2026-02-01", "2026-03-01"], values: [4, 5, 6] };
+  assert.deepEqual(rateOfChange(monthly, "2026-01-01", "2026-12-31", "1W"), []);
+  assert.equal(rateOfChange(monthly, "2026-01-01", "2026-12-31", "1M").length, 2);
+  // Before the series starts there is nothing to compare with.
+  const daily = { kind: "level", dates: ["2026-01-05", "2026-01-12"], values: [100, 105] };
+  const points = rateOfChange(daily, "2026-01-01", "2026-12-31", "1W");
+  assert.deepEqual(points.map((p) => p.date), ["2026-01-12"]);
+  assert.ok(Math.abs(points[0].plotted - 5) < 1e-9);
+});
+
+test("rocPanels, rocTitle and rocSubtitle name the period", () => {
+  assert.deepEqual(rocPanels("12M").map((p) => [p.kind, p.label, p.reference]), [
+    ["level", "Prices & indices: % change over 12 months", 0],
+    ["rate", "Rates: change over 12 months, pp", 0],
+  ]);
+  assert.equal(rocTitle("1W"), "Rate of change over 1 week");
+  assert.equal(rocSubtitle(["level", "rate"], "12M"),
+    "Percent change against the value 12 months earlier; rates as change in percentage points over 12 months");
+  assert.equal(rocSubtitle(["rate"], "1M"), "Rates as change in percentage points over 1 month");
+});
+
+test("recessionsIn keeps overlapping periods, clipped to the window", () => {
+  const periods = [
+    { start: "2001-04-01", end: "2001-12-01" },
+    { start: "2008-01-01", end: "2009-07-01" },
+    { start: "2020-03-01", end: "2020-05-01" },
+  ];
+  assert.deepEqual(recessionsIn(periods, "2009-01-01", "2020-04-15"), [
+    { start: "2009-01-01", end: "2009-07-01" },
+    { start: "2020-03-01", end: "2020-04-15" },
+  ]);
+  // A period ending on From is over before the window starts.
+  assert.deepEqual(recessionsIn(periods, "2001-12-01", "2007-12-31"), []);
+});
+
+test("sourceCaption adds the shading source when recessions are drawn", () => {
+  assert.equal(sourceCaption(["yahoo"]), "Source: Yahoo Finance.");
+  assert.equal(sourceCaption(["yahoo"], { recessions: true }), `Source: Yahoo Finance. ${RECESSION_CAPTION}`);
+  assert.equal(RECESSION_CAPTION, "Shaded: US recessions (NBER, via FRED).");
 });

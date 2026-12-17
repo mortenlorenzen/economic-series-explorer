@@ -127,20 +127,50 @@ export function formatChange(plotted) {
   return `${rounded >= 0 ? "+" : ""}${rounded.toFixed(1)} pp`;
 }
 
+// Percent change with a sign, one decimal, without -0.0.
+export function formatPercentChange(plotted) {
+  const rounded = Math.round(plotted * 10) / 10 || 0;
+  return `${rounded >= 0 ? "+" : ""}${rounded.toFixed(1)}%`;
+}
+
 // kind: "level" or "rate" in indexed mode, "actual" in actual-values mode
-// (2 decimals; the tooltip keeps the stored value).
+// (2 decimals; the tooltip keeps the stored value), "roc" for a level's
+// rate of change (rates' rate of change use "rate").
 export function formatEndLabel(name, plotted, kind = "level") {
   const text = kind === "rate" ? formatChange(plotted)
     : kind === "actual" ? plotted.toFixed(2)
+    : kind === "roc" ? formatPercentChange(plotted)
     : plotted.toFixed(1);
   return `${name} (${text})`;
 }
 
+// What the two kinds are called on the page.
+export const KIND_LABELS = { level: "Prices & indices", rate: "Rates" };
+
 // Panel settings by kind, in drawing order: levels on top, rates below.
 export const PANELS = [
-  { kind: "level", label: "Index, start = 100", reference: 100 },
-  { kind: "rate", label: "Change, percentage points", reference: 0 },
+  { kind: "level", label: `${KIND_LABELS.level}: index, start = 100`, reference: 100 },
+  { kind: "rate", label: `${KIND_LABELS.rate}: change, percentage points`, reference: 0 },
 ];
+
+// Picker rows: one per kind in panel order, each with its topics (registry
+// category) in order of first appearance among that kind's series.
+export function pickerGroups(registry) {
+  return PANELS.map(({ kind }) => {
+    const series = registry.filter((s) => s.kind === kind);
+    const topics = [...new Set(series.map((s) => s.category))].map((category) => ({
+      category,
+      series: series.filter((s) => s.category === category),
+    }));
+    return { kind, label: KIND_LABELS[kind], topics };
+  }).filter((g) => g.topics.length);
+}
+
+// Topic dropdown button: "Markets", or "Markets (2)" with two selected.
+export function topicLabel(category, ids, selected) {
+  const n = ids.filter((id) => selected.includes(id)).length;
+  return n ? `${category} (${n})` : category;
+}
 
 // Kinds that get a panel, in panel order: those with at least one shown
 // (not left-out) series.
@@ -232,8 +262,10 @@ export function canSelect(selected, id, max = MAX_SELECTED) {
   return selected.includes(id) || selected.length < max;
 }
 
-// Actual values need exactly one series; anything else is indexed.
+// Actual values need exactly one series; rate of change takes any number;
+// anything else is indexed.
 export function displayMode(choice, selectedCount) {
+  if (choice === "roc") return "roc";
   return choice === "actual" && selectedCount === 1 ? "actual" : "indexed";
 }
 
@@ -241,7 +273,10 @@ export const DISPLAY_REASON = "Actual values need exactly one series";
 
 // Whether the log option is allowed, and why not. `values` are the plotted
 // level values in indexed mode, or the window's values in actual mode.
+export const ROC_LOG_REASON = "Rate of change is always linear";
+
 export function logScale(mode, values, { levelsShown = true } = {}) {
+  if (mode === "roc") return { allowed: false, reason: ROC_LOG_REASON };
   if (mode === "indexed" && !levelsShown) {
     return { allowed: false, reason: "Log scale applies to level series; rates are always linear" };
   }
@@ -265,6 +300,84 @@ export function actualPoints(series, from, to) {
   }
   return points;
 }
+
+// Moves a date by whole months; the day is clamped to the target month's
+// length (31 March − 1 month = 28 or 29 February).
+export function shiftMonths(date, months) {
+  const [y, m, d] = date.split("-").map(Number);
+  const total = y * 12 + (m - 1) + months;
+  const year = Math.floor(total / 12);
+  const month = total - year * 12 + 1;
+  const last = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  const pad = (n, w = 2) => String(n).padStart(w, "0");
+  return `${pad(year, 4)}-${pad(month)}-${pad(Math.min(d, last))}`;
+}
+
+// Rate-of-change periods: button label → description.
+export const ROC_PERIODS = { "12M": "12 months", "1M": "1 month", "1W": "1 week" };
+
+// The date one period before `date`.
+export function lagDate(date, period) {
+  if (period === "12M") return shiftMonths(date, -12);
+  if (period === "1M") return shiftMonths(date, -1);
+  if (period === "1W") return new Date(Date.parse(`${date}T00:00:00Z`) - 7 * DAY_MS).toISOString().slice(0, 10);
+  throw new Error(`unknown period: ${period}`);
+}
+
+// A lagged observation may be at most this many days before the lag date.
+export const MAX_LAG_GAP_DAYS = 7;
+
+// Rate of change for from <= date <= to, against the last observation on or
+// before the date one period back (by date, so any frequency works): levels
+// in percent, rates in percentage points. Dates without such an observation
+// within MAX_LAG_GAP_DAYS are skipped. `value` stays the stored value.
+export function rateOfChange(series, from, to, period) {
+  const { dates, values, kind } = series;
+  const points = [];
+  for (let i = firstOnOrAfter(dates, from); i < dates.length && dates[i] <= to; i++) {
+    const lag = lagDate(dates[i], period);
+    const next = firstOnOrAfter(dates, lag);
+    const j = dates[next] === lag ? next : next - 1;
+    if (j < 0 || daysBetween(dates[j], lag) > MAX_LAG_GAP_DAYS) continue;
+    const prev = values[j];
+    if (kind === "level" && prev <= 0) continue;
+    const plotted = kind === "level" ? 100 * (values[i] / prev - 1) : values[i] - prev;
+    points.push({ date: dates[i], value: values[i], plotted });
+  }
+  return points;
+}
+
+// Rate-of-change panels by kind, in drawing order, both with a 0 line.
+export function rocPanels(period) {
+  return [
+    { kind: "level", label: `${KIND_LABELS.level}: % change over ${ROC_PERIODS[period]}`, reference: 0 },
+    { kind: "rate", label: `${KIND_LABELS.rate}: change over ${ROC_PERIODS[period]}, pp`, reference: 0 },
+  ];
+}
+
+export function rocTitle(period) {
+  return `Rate of change over ${ROC_PERIODS[period]}`;
+}
+
+// "Percent change against the value 12 months earlier; rates as change in
+// percentage points", for the kinds shown.
+export function rocSubtitle(kinds, period) {
+  const parts = [];
+  if (kinds.includes("level")) parts.push(`percent change against the value ${ROC_PERIODS[period]} earlier`);
+  if (kinds.includes("rate")) parts.push(`rates as change in percentage points over ${ROC_PERIODS[period]}`);
+  const text = parts.join("; ");
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+// Recession periods that overlap [from, to], clipped to it. A period's end is
+// the first day after it.
+export function recessionsIn(periods, from, to) {
+  return periods
+    .filter((p) => p.end > from && p.start <= to)
+    .map((p) => ({ start: p.start > from ? p.start : from, end: p.end < to ? p.end : to }));
+}
+
+export const RECESSION_CAPTION = "Shaded: US recessions (NBER, via FRED).";
 
 export function formatActual(value) {
   return String(value);
@@ -380,10 +493,12 @@ const SOURCE_NAMES = { yahoo: "Yahoo Finance", fred: "FRED" };
 export const SITE_URL = "mortenlorenzen.github.io/economic-series-explorer";
 export const COPYRIGHT = "© 2026 Morten Lorenzen";
 
-// PNG caption: the exported series' sources by first appearance.
-export function sourceCaption(sources) {
+// PNG caption: the exported series' sources by first appearance, and the
+// shading's source when recessions are drawn.
+export function sourceCaption(sources, { recessions = false } = {}) {
   const names = [...new Set(sources)].map((s) => SOURCE_NAMES[s] ?? s);
-  return `Source: ${names.join(", ")}.`;
+  const text = `Source: ${names.join(", ")}.`;
+  return recessions ? `${text} ${RECESSION_CAPTION}` : text;
 }
 
 // Last line of the PNG: export date, site, copyright.

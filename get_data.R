@@ -1,6 +1,8 @@
 # Fetches every series in series.csv and writes data/<id>.json and
 # data/series.json. Names no series itself; everything comes from the
-# registry. Run with `Rscript get_data.R`; sourcing it only defines functions.
+# registry. The one exception is the US recession indicator for the chart's
+# shading, which is not a series: it is written to data/recessions.json.
+# Run with `Rscript get_data.R`; sourcing it only defines functions.
 
 registry_columns <- c(
   "id", "name", "category", "source", "symbol", "kind", "transform",
@@ -151,6 +153,52 @@ yoy <- function(df) {
     dplyr::transmute(date, value = 100 * (value / prev - 1))
 }
 
+# US recession indicator for the shading (NBER-based, monthly, 1 = recession).
+recession_source <- list(
+  id = "recessions", symbol = "USREC", max_stale_days = 100,
+  source = "NBER via FRED"
+)
+
+fetch_recessions <- function(wait = 2) {
+  with_retry(\() fetch_fred(recession_source$symbol), recession_source$id, wait = wait)
+}
+
+# First day of the month after each date.
+next_month <- function(date) {
+  y <- as.integer(format(date, "%Y"))
+  m <- as.integer(format(date, "%m"))
+  as.Date(sprintf("%04d-%02d-01", y + m %/% 12, m %% 12 + 1))
+}
+
+# Runs of 1 in a monthly 0/1 indicator as periods: from the first recession
+# month to the first day of the month after the last one.
+recession_periods <- function(df) {
+  if (!all(df$value %in% c(0, 1))) {
+    stop("recession indicator has values other than 0 and 1", call. = FALSE)
+  }
+  on <- df$value == 1
+  starts <- which(on & !dplyr::lag(on, default = FALSE))
+  ends <- which(on & !dplyr::lead(on, default = FALSE))
+  tibble::tibble(
+    start = format(df$date[starts], "%Y-%m-%d"),
+    end = format(next_month(df$date[ends]), "%Y-%m-%d")
+  )
+}
+
+# The recessions file: fetched, cleaned, checked for staleness like a series.
+build_recessions <- function(fetch, today) {
+  df <- fetch() |>
+    clean_series(recession_source$id)
+  check_staleness(recession_source, df, today)
+  periods <- recession_periods(df)
+  message("recessions: ", nrow(periods), " periods to ", dplyr::last(df$date))
+  list(
+    source = recession_source$source, symbol = recession_source$symbol,
+    last_date = format(dplyr::last(df$date), "%Y-%m-%d"),
+    periods = periods
+  )
+}
+
 series_json <- function(row, df) {
   dates <- format(df$date, "%Y-%m-%d")
   list(
@@ -167,13 +215,15 @@ write_json_file <- function(x, path) {
     writeLines(path, useBytes = TRUE)
 }
 
-# Writes one file per series plus the metadata index, in registry order.
-write_data <- function(series, dir = "data") {
+# Writes one file per series plus the metadata index, in registry order,
+# and the recessions file when given.
+write_data <- function(series, dir = "data", recessions = NULL) {
   dir.create(dir, showWarnings = FALSE)
   purrr::walk(series, \(s) write_json_file(s, file.path(dir, paste0(s$id, ".json"))))
   series |>
     purrr::map(\(s) s[setdiff(names(s), c("dates", "values"))]) |>
     write_json_file(file.path(dir, "series.json"))
+  if (!is.null(recessions)) write_json_file(recessions, file.path(dir, "recessions.json"))
 }
 
 # Warns when the last observation is older than max_stale_days, fails when
@@ -214,10 +264,12 @@ build_series <- function(row, fetch, dir, today) {
   series_json(row, df)
 }
 
-# Builds every series, collecting errors so one run reports every broken
-# series; writes only when all succeed.
+# Builds every series, and the recessions file when `recessions` (a fetch
+# function) is given, collecting errors so one run reports everything
+# broken; writes only when all succeed.
 run_pipeline <- function(reg, fetch = fetch_series, dir = "data",
-                         today = as.Date(format(Sys.time(), tz = "UTC"))) {
+                         today = as.Date(format(Sys.time(), tz = "UTC")),
+                         recessions = NULL) {
   results <- seq_len(nrow(reg)) |>
     purrr::map(\(i) {
       id <- reg$id[i]
@@ -227,18 +279,29 @@ run_pipeline <- function(reg, fetch = fetch_series, dir = "data",
         simpleError(msg)
       })
     })
+  rec <- if (!is.null(recessions)) {
+    tryCatch(build_recessions(recessions, today), error = \(e) {
+      simpleError(paste0("recessions: ", sub("^recessions: ", "", conditionMessage(e))))
+    })
+  }
   failed <- purrr::map_lgl(results, \(r) inherits(r, "error"))
-  if (any(failed)) {
-    msgs <- purrr::map_chr(results[failed], conditionMessage)
-    stop(sum(failed), " of ", nrow(reg), " series failed, nothing written:\n",
+  rec_failed <- inherits(rec, "error")
+  if (any(failed) || rec_failed) {
+    msgs <- c(purrr::map_chr(results[failed], conditionMessage),
+              if (rec_failed) conditionMessage(rec))
+    what <- c(
+      if (any(failed)) paste(sum(failed), "of", nrow(reg), "series failed"),
+      if (rec_failed) "recessions failed"
+    )
+    stop(paste(what, collapse = ", "), ", nothing written:\n",
          paste(msgs, collapse = "\n"), call. = FALSE)
   }
-  write_data(results, dir)
+  write_data(results, dir, rec)
 }
 
 main <- function() {
   read_registry() |>
-    run_pipeline()
+    run_pipeline(recessions = fetch_recessions)
 }
 
 if (sys.nframe() == 0) main()
