@@ -18,7 +18,7 @@
 
 ## Conventions not visible in code
 - R code: tidyverse (dplyr, purrr, readr, tibble), native pipe `|>`, `<-` assignment, snake_case; calls namespaced (`dplyr::filter()`), no `library()`.
-- `get_data.R` names no series itself; everything comes from `series.csv`. Exception: FRED `USREC` for the recession shading, which is not a pickable series.
+- `get_data.R` names no series itself; everything comes from `series.csv`, plus an optional static `history/<id>.csv` per series. Exception: FRED `USREC` for the recession shading, which is not a pickable series.
 - Fetching and transforming are separate functions, so tests run transform and validation on saved fixtures.
 - Colours are assigned by registry order (Observable10), so a series keeps its colour when others are toggled; when two selected series would share a colour, the later one takes the first free colour.
 - `BRIEF.md` is the original brief and is never edited; `BRIEF-AS-BUILT.md` describes the app as built, and a change that alters what it describes updates it in the same branch.
@@ -31,7 +31,7 @@
 
 ## Constraints
 - Static files only: no server, no R at runtime.
-- Expected size: ~500 KB for the longest daily series, 1–3 MB for all of `data/`.
+- Expected size: ~500 KB for the longest daily series, about 5 MB for all of `data/` (28 series, five with long history).
 - Every phase leaves the deployed site working; GitHub Pages is on from phase 1.
 - A failed pipeline run commits nothing.
 
@@ -63,3 +63,4 @@
 - 2026-11-02 — R code style (`specs/2026-11-02-r-style/`): tidyverse, `|>`, `<-`, snake_case, as the owner's convention. One fetcher for both sources was tried and dropped: quantmod's FRED method fails without an API key, and the owner keeps httr2 over adding a key secret.
 - 2026-12-17 — picker, rate of change, recessions (`specs/2026-12-17-picker-roc-recessions/`): `level`/`rate` shown as "Prices & indices"/"Rates"; picker as one dropdown per topic in two rows by kind, with colour chips (replaces the always-visible checkboxes); topic "Rates" renamed "Interest rates"; Rate of change as a third Display (discrete %, rates in pp), lagged by date with a 7-day tolerance instead of `TTR::ROC`'s count of observations, so daily, monthly and quarterly data share one rule; recession shading from FRED `USREC`, written by `get_data.R` to `data/recessions.json` (the one symbol it names itself, since it isn't a series); FX series `DEXUSEU`, `DEXCHUS` in a new Currency topic with the dollar index; copper on daily Yahoo `HG=F` instead of the IMF monthly price; default view S&P 500 alone, actual values, linear; one PR for all of it (owner's choice over four).
 - 2026-12-17 — rate-of-change panel (`specs/2026-12-17-roc-panel/`): rate of change moves from a third Display option to an optional panel under the chart in Indexed and Actual values, Prices & indices only; rate series are left out with a note, because a percent change of a rate means nothing (owner, after seeing the first version).
+- 2026-12-18 — long history and more series (`specs/2026-12-18-long-history/`): static `history/<id>.csv` stitched in front of the fetch for gold, oil, copper, Dow Jones and the CSI 300 tracker, checked for agreement on the overlap and never rescaled, over adding live sources (owner: few sources); `000300.SS` has no history on Yahoo, so the CSI 300 stays the `2827.HK` tracker with the fund's NAV from 2007; six new series (`NG=F`, `DGS2`, `CBETHUSD` over Yahoo `ETH-USD` for the longer Coinbase history, `^RUT`, `^GDAXI`, `^N225`) at the end of the registry.

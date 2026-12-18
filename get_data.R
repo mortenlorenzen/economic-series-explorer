@@ -1,7 +1,8 @@
 # Fetches every series in series.csv and writes data/<id>.json and
 # data/series.json. Names no series itself; everything comes from the
-# registry. The one exception is the US recession indicator for the chart's
-# shading, which is not a series: it is written to data/recessions.json.
+# registry, plus an optional static history/<id>.csv per series. The one
+# exception is the US recession indicator for the chart's shading, which is
+# not a series: it is written to data/recessions.json.
 # Run with `Rscript get_data.R`; sourcing it only defines functions.
 
 registry_columns <- c(
@@ -131,6 +132,49 @@ clean_series <- function(df, id) {
   df
 }
 
+# Optional static history for a series: history/<id>.csv with columns
+# date (ISO) and value. NULL when the series has none.
+read_history <- function(id, dir = "history") {
+  path <- file.path(dir, paste0(id, ".csv"))
+  if (!file.exists(path)) return(NULL)
+  df <- readr::read_csv(
+    path, col_types = readr::cols(.default = "c"), na = "", progress = FALSE
+  )
+  if (!identical(names(df), c("date", "value"))) {
+    stop(id, ": ", path, " must have columns date, value", call. = FALSE)
+  }
+  df |>
+    dplyr::transmute(date = as.Date(date), value = as.numeric(value))
+}
+
+# Puts the history dates before the first fetched date in front of the
+# fetched data; fetched data wins where both exist. History is never
+# rescaled: each history date from the first fetched date on is matched to
+# the latest fetched value at most `max_gap` days earlier, and the median
+# ratio of at least `min_overlap` matches must be within `tolerance` of 1.
+stitch_history <- function(df, hist, id, tolerance = 0.02, min_overlap = 10,
+                           max_gap = 7) {
+  if (is.null(hist)) return(df)
+  hist <- clean_series(hist, id)
+  start <- dplyr::first(df$date)
+  shared <- hist |>
+    dplyr::filter(date >= start)
+  at <- findInterval(shared$date, df$date)
+  matched <- at > 0 & as.numeric(shared$date - df$date[pmax(at, 1)]) <= max_gap
+  if (sum(matched) < min_overlap) {
+    stop(id, ": history overlaps the fetched data on ", sum(matched),
+         " dates (needs ", min_overlap, ")", call. = FALSE)
+  }
+  ratio <- stats::median(shared$value[matched] / df$value[at[matched]])
+  if (abs(ratio - 1) > tolerance) {
+    stop(id, ": history disagrees with the fetched data (median ratio ",
+         format(round(ratio, 4), nsmall = 4), ")", call. = FALSE)
+  }
+  hist |>
+    dplyr::filter(date < start) |>
+    dplyr::bind_rows(df)
+}
+
 apply_transform <- function(df, row) {
   transform <- transforms[[row$transform]]
   if (is.null(transform)) {
@@ -252,9 +296,10 @@ check_regression <- function(id, n, dir = "data") {
   invisible(TRUE)
 }
 
-build_series <- function(row, fetch, dir, today) {
+build_series <- function(row, fetch, dir, today, history = \(id) NULL) {
   df <- fetch(row) |>
     clean_series(row$id) |>
+    stitch_history(history(row$id), row$id) |>
     apply_transform(row)
   if (nrow(df) == 0) stop(row$id, ": no observations after transform", call. = FALSE)
   check_staleness(row, df, today)
@@ -266,14 +311,15 @@ build_series <- function(row, fetch, dir, today) {
 
 # Builds every series, and the recessions file when `recessions` (a fetch
 # function) is given, collecting errors so one run reports everything
-# broken; writes only when all succeed.
+# broken; writes only when all succeed. `history` gives a series' static
+# history by id, or NULL.
 run_pipeline <- function(reg, fetch = fetch_series, dir = "data",
                          today = as.Date(format(Sys.time(), tz = "UTC")),
-                         recessions = NULL) {
+                         recessions = NULL, history = \(id) NULL) {
   results <- seq_len(nrow(reg)) |>
     purrr::map(\(i) {
       id <- reg$id[i]
-      tryCatch(build_series(reg[i, ], fetch, dir, today), error = \(e) {
+      tryCatch(build_series(reg[i, ], fetch, dir, today, history), error = \(e) {
         msg <- conditionMessage(e)
         if (!startsWith(msg, paste0(id, ": "))) msg <- paste0(id, ": ", msg)
         simpleError(msg)
@@ -301,7 +347,7 @@ run_pipeline <- function(reg, fetch = fetch_series, dir = "data",
 
 main <- function() {
   read_registry() |>
-    run_pipeline(recessions = fetch_recessions)
+    run_pipeline(recessions = fetch_recessions, history = read_history)
 }
 
 if (sys.nframe() == 0) main()

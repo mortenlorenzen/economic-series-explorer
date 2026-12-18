@@ -8,19 +8,20 @@ A personal project, built to explore growth scenarios and have quick access to t
 
 ## What it does
 
-- Twenty-two series, picked from one dropdown per topic in two rows, Prices & indices and Rates:
-  - Markets: S&P 500, Dow Jones, NASDAQ, Hang Seng, CSI 300 China Tracker, MSCI AC World ETF
+- Twenty-eight series, picked from one dropdown per topic in two rows, Prices & indices and Rates:
+  - Markets: S&P 500, Dow Jones, NASDAQ, Hang Seng, CSI 300 China Tracker, MSCI AC World ETF, Russell 2000, DAX, Nikkei 225
   - Currency: US Dollar Index, $ / €, Chinese Yuan / $
-  - Commodities: Gold, Crude Oil (WTI), Copper (daily futures)
-  - Crypto: Bitcoin
+  - Commodities: Gold, Crude Oil (WTI), Copper (daily futures), Natural Gas
+  - Crypto: Bitcoin, Ethereum
   - Output: Real GDP
   - Prices: Home Price Index, Inflation Rate, Consumer Prices Denmark
   - Labour: Unemployment Rate, Labor Force Participation
-  - Interest rates: Federal Funds Rate, 10-Year Treasury Yield
+  - Interest rates: Federal Funds Rate, 2-Year Treasury Yield, 10-Year Treasury Yield
   - Fiscal: Federal Debt to GDP
 - Up to 8 series at once on a shared date axis. Level series are indexed to 100 on the start date. Rate series are shown as the change in percentage points, in a second panel.
 - A single series as actual values, on a linear or log scale (the default view: S&P 500).
 - An optional rate-of-change panel under the chart: percent change over 12 months, 1 month or 1 week, by date, so daily, monthly and quarterly series compare alike. Prices and indices only; rate series are left out.
+- Longer history for gold (from 1915), oil (1946), copper (1959), the Dow (1914) and the CSI 300 tracker (2007), from static files in `history/` stitched in front of the daily data.
 - Optional US recession shading (NBER dates from FRED `USREC`).
 - Presets (1Y–Max) or a two-handle slider for the window. Windows over 10 years draw daily series as weekly averages, but indexing, rate of change and export always use the full data.
 - PNG export (chart, descriptions, source, date) and CSV export (long format, full resolution).

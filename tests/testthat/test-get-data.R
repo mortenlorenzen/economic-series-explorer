@@ -20,8 +20,23 @@ test_that("the real series.csv is a valid registry", {
   expect_equal(reg$id, c(
     "sp500", "djia", "nasdaq", "hsi", "csi300", "msci_acwi", "dxy",
     "usd_eur", "cny_usd", "gold", "oil", "copper", "bitcoin", "gdp", "housing", "inflation", "cpi_dk",
-    "unemployment", "labor_participation", "fedfunds", "treasury10yr", "debt_gdp"
+    "unemployment", "labor_participation", "fedfunds", "treasury10yr", "debt_gdp",
+    "natgas", "treasury2yr", "ethereum", "russell2000", "dax", "nikkei"
   ))
+})
+
+test_that("every history file belongs to a series and reads as date,value", {
+  reg <- read_registry(test_path("..", "..", "series.csv"))
+  dir <- test_path("..", "..", "history")
+  ids <- tools::file_path_sans_ext(list.files(dir, pattern = "\\.csv$"))
+  expect_setequal(ids, c("gold", "oil", "copper", "djia", "csi300"))
+  expect_true(all(ids %in% reg$id))
+  purrr::walk(ids, \(id) {
+    h <- read_history(id, dir)
+    expect_false(anyNA(h$date), label = id)
+    expect_false(anyNA(h$value), label = id)
+    expect_false(is.unsorted(h$date), label = id)
+  })
 })
 
 test_that("validate_registry reports every problem with its row", {
@@ -310,4 +325,95 @@ test_that("stale recession data fails at twice its limit", {
     error = conditionMessage
   )
   expect_match(err, "recessions: last observation is 216 days old")
+})
+
+daily <- function(from, to, value = 1) {
+  dates <- seq(as.Date(from), as.Date(to), by = "day")
+  data.frame(date = dates, value = rep_len(value, length(dates)))
+}
+
+test_that("stitch_history puts history before the first fetched date in front", {
+  live <- daily("2000-01-01", "2000-03-01", 2)
+  hist <- daily("1990-01-01", "2001-01-01", 2)
+  out <- stitch_history(live, hist, "x")
+  expect_equal(dplyr::first(out$date), as.Date("1990-01-01"))
+  expect_equal(dplyr::last(out$date), as.Date("2000-03-01"))
+  expect_equal(nrow(out), nrow(live) + sum(hist$date < as.Date("2000-01-01")))
+  expect_false(is.unsorted(out$date))
+})
+
+test_that("stitch_history: fetched data wins on shared dates", {
+  live <- daily("2000-01-01", "2000-03-01", 2)
+  hist <- daily("1999-01-01", "2000-03-01", 2.01)
+  out <- stitch_history(live, hist, "x")
+  expect_true(all(out$value[out$date >= as.Date("2000-01-01")] == 2))
+})
+
+test_that("stitch_history without history returns the fetched data", {
+  live <- daily("2000-01-01", "2000-03-01")
+  expect_identical(stitch_history(live, NULL, "x"), live)
+})
+
+test_that("stitch_history matches monthly history to the latest daily value", {
+  live <- daily("2000-01-03", "2001-12-31", 5)
+  # Month-end dates, some on weekends.
+  hist <- data.frame(
+    date = seq(as.Date("1990-02-01"), as.Date("2002-01-01"), by = "month") - 1,
+    value = 5
+  )
+  out <- stitch_history(live, hist, "x")
+  expect_equal(dplyr::first(out$date), as.Date("1990-01-31"))
+})
+
+test_that("stitch_history fails when history disagrees with the fetch", {
+  live <- daily("2000-01-01", "2000-03-01", 2)
+  hist <- daily("1999-01-01", "2000-03-01", 4)
+  expect_error(stitch_history(live, hist, "gold"),
+               "gold: history disagrees with the fetched data (median ratio 2.0000)",
+               fixed = TRUE)
+})
+
+test_that("stitch_history fails on too little overlap", {
+  live <- daily("2000-01-01", "2000-03-01", 2)
+  hist <- daily("1999-01-01", "2000-01-05", 2)
+  expect_error(stitch_history(live, hist, "oil"),
+               "oil: history overlaps the fetched data on 5 dates (needs 10)",
+               fixed = TRUE)
+})
+
+test_that("read_history reads date,value and returns NULL without a file", {
+  dir <- withr::local_tempdir()
+  expect_null(read_history("none", dir))
+  file.copy(fixture("history_sample.csv"), file.path(dir, "a.csv"))
+  h <- read_history("a", dir)
+  expect_equal(h$date, as.Date(c("1999-12-30", "1999-12-31", "2000-01-03")))
+  expect_equal(h$value, c(9, 10, 100))
+  writeLines("day,price\n2000-01-01,1", file.path(dir, "b.csv"))
+  expect_error(read_history("b", dir), "b: .*must have columns date, value")
+})
+
+test_that("run_pipeline stitches history into the written series", {
+  dir <- withr::local_tempdir()
+  fetch <- \(row) daily("2025-12-01", "2026-01-02", 2)
+  hist <- \(id) if (id == "a") daily("2020-01-01", "2026-01-02", 2)
+  run_pipeline(pipeline_registry(), fetch, dir, today = as.Date("2026-01-03"),
+               history = hist)
+  a <- jsonlite::read_json(file.path(dir, "a.json"))
+  b <- jsonlite::read_json(file.path(dir, "b.json"))
+  expect_equal(a$first_date, "2020-01-01")
+  expect_equal(b$first_date, "2025-12-01")
+})
+
+test_that("run_pipeline writes nothing when a history disagrees", {
+  dir <- withr::local_tempdir()
+  fetch <- \(row) daily("2025-12-01", "2026-01-02", 2)
+  hist <- \(id) if (id == "b") daily("2020-01-01", "2026-01-02", 3)
+  err <- tryCatch(
+    run_pipeline(pipeline_registry(), fetch, dir, today = as.Date("2026-01-03"),
+                 history = hist),
+    error = conditionMessage
+  )
+  expect_match(err, "1 of 2 series failed, nothing written")
+  expect_match(err, "\nb: history disagrees", fixed = TRUE)
+  expect_length(list.files(dir), 0)
 })

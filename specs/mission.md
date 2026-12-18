@@ -8,7 +8,7 @@ A static web app for comparing economic time series on a shared date axis: marke
 - Secondary: anyone who opens the public site. The about page stays short and factual; no teaching texts.
 
 ## What success looks like
-- All series in the registry (twenty-two since 2026-12-17) load with full history and the daily pipeline stays green.
+- All series in the registry (twenty-eight since 2026-12-18) load with full history and the daily pipeline stays green.
 - Any 1–8 series can be compared indexed on one date axis, levels and rates together.
 - Adding a series is one row in `series.csv` and nothing else.
 
@@ -17,7 +17,7 @@ A static web app for comparing economic time series on a shared date axis: marke
 - A single series charted as actual values, with a linear or log y-axis.
 - An optional rate-of-change panel (12 months, 1 month or 1 week) under the chart, for the Prices & indices series shown.
 - Optional shading of US recessions (added 2026-12-17).
-- Twenty-two series from Yahoo Finance and FRED (BRIEF §6.1's eleven, nine added by the owner on 2026-11-02, two FX series on 2026-12-17), with full available history.
+- Twenty-eight series from Yahoo Finance and FRED (BRIEF §6.1's eleven, nine added by the owner on 2026-11-02, two FX series on 2026-12-17, six on 2026-12-18), with full available history; five reach further back through static history files (added 2026-12-18).
 - A registry file (`series.csv`) that makes adding further series a one-row change.
 - PNG and CSV export of the current chart.
 

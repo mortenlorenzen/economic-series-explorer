@@ -20,7 +20,9 @@ This is a personal project I built to explore growth scenarios and have quick ac
 
 ## Sources
 
-Stock indices, ETFs, the dollar index, gold and copper are daily closes from [Yahoo Finance](https://finance.yahoo.com/), adjusted for dividends and splits where Yahoo provides it; gold and copper are front-month futures prices. All other series come from [FRED](https://fred.stlouisfed.org/), Federal Reserve Bank of St. Louis, which republishes data from sources such as the Federal Reserve, BLS, BEA, EIA, Eurostat, Coinbase and the NBER.
+Stock indices, ETFs, the dollar index, gold, copper and natural gas are daily closes from [Yahoo Finance](https://finance.yahoo.com/), adjusted for dividends and splits where Yahoo provides it; gold, copper and natural gas are front-month futures prices. All other series come from [FRED](https://fred.stlouisfed.org/), Federal Reserve Bank of St. Louis, which republishes data from sources such as the Federal Reserve, BLS, BEA, EIA, Eurostat, Coinbase and the NBER.
+
+Five series reach back further through a fixed history file in front of the daily data: gold (from 1915; [Macrotrends](https://www.macrotrends.net/) month-end prices, then the daily LBMA gold price from 1968), crude oil (from 1946) and copper (from 1959) from Macrotrends, the Dow Jones (month-end closes from 1914, Macrotrends) and the CSI 300 China Tracker (the fund's daily net asset value from 2007, [BOCI-Prudential](https://www.boci-pru.com.hk/)). Monthly history has no 1-week rate of change.
 
 ```{ojs}
 //| echo: false
