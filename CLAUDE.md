@@ -9,6 +9,7 @@
 
 ## Git
 - `main` is protected: every change goes through a branch and a PR, merged by the owner. Never push to `main`.
+- No small PRs: keep related dev work on one branch and open a PR only once a meaningful batch of work is done, not after each small change. Don't open a new branch or PR per tweak; keep committing to the current working branch.
 
 ## Specs
 This project uses spec-driven development.

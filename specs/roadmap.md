@@ -20,6 +20,7 @@ Very small phases. Each phase = one branch = one `specs/YYYY-MM-DD-feature-name/
 - [x] R code style — `get_data.R` in tidyverse style, same output (`specs/2026-11-02-r-style/`)
 - [x] Picker, rate of change, recessions — dropdown picker by kind and topic, Rate of change display, US recession shading, two FX series, daily copper, new defaults (`specs/2026-12-17-picker-roc-recessions/`)
 - [x] Rate-of-change panel — rate of change as an optional panel under the chart, Prices & indices only, instead of a Display option (`specs/2026-12-17-roc-panel/`)
+- [x] Long history and more series — static history files for gold, oil, copper, Dow Jones and CSI 300 tracker; six new series (`specs/2026-12-18-long-history/`)
 
 ## Later / maybe
 - BRIEF §6.8: further series, more transforms, shareable URLs, common-frequency resampling.

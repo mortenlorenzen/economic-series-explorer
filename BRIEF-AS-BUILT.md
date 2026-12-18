@@ -31,7 +31,7 @@ A static web app for comparing economic time series on a shared date axis.
 - Morten, as a personal tool — published as a public site anyone can open. The about page stays short and factual; no teaching texts.
 
 ### Success looks like
-- All series in the registry (twenty-two) load with full history and the daily pipeline stays green.
+- All series in the registry (twenty-eight) load with full history and the daily pipeline stays green.
 - Any 1–8 series can be compared indexed on one date axis, levels and rates together.
 - Adding a series is one row in `series.csv` and nothing else.
 
@@ -40,7 +40,7 @@ A static web app for comparing economic time series on a shared date axis.
 - A single series charted as actual values, with a linear or log y-axis.
 - An optional rate-of-change panel under the chart (12 months, 1 month or 1 week) for the Prices & indices series shown.
 - Optional shading of US recessions.
-- Twenty-two series from Yahoo Finance and FRED (§6.1), with full available history.
+- Twenty-eight series from Yahoo Finance and FRED (§6.1), with full available history, extended back by static history files for five of them.
 - A registry file that makes adding further series a one-row change.
 - PNG and CSV export of the current chart (§6.7).
 
@@ -66,7 +66,7 @@ Exact versions: `specs/tech-stack.md` and `renv.lock`.
 Constraints:
 - Static files only: no server, no R at runtime.
 - The browser fetches only files in `data/`.
-- Expected size: ~500 KB for the longest daily series, 1–3 MB for all of `data/`.
+- Expected size: ~500 KB for the longest daily series, about 5 MB for all of `data/`.
 
 Conventions not visible in code:
 - R code: tidyverse (dplyr, purrr, readr, tibble), native pipe `|>`, `<-` assignment, snake_case.
@@ -121,22 +121,22 @@ All series are predefined, one row per series. The R script reads this file; add
 | `max_stale_days` | 7 | Days before the run warns; fails at twice this |
 | `description` | The S&P 500 tracks… | Text shown above the chart and in the PNG |
 
-Series, in registry order (start year from `data/series.json`, 2026-12-17):
+Series, in registry order (start year from `data/series.json`, 2026-12-18; * = from a history file, §6.2a):
 
 | id | Name | Category | Source / symbol | Kind | Transform | Stale (days) | Start |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `sp500` | S&P 500 | Markets | Yahoo `^GSPC` | level | none | 7 | 1927 |
-| `djia` | Dow Jones | Markets | Yahoo `^DJI` | level | none | 7 | 1992 |
+| `djia` | Dow Jones | Markets | Yahoo `^DJI` | level | none | 7 | 1914* |
 | `nasdaq` | NASDAQ | Markets | Yahoo `^IXIC` | level | none | 7 | 1971 |
 | `hsi` | Hang Seng Index | Markets | Yahoo `^HSI` | level | none | 7 | 1986 |
-| `csi300` | CSI 300 China Tracker | Markets | Yahoo `2827.HK` | level | none | 7 | 2024 |
+| `csi300` | CSI 300 China Tracker | Markets | Yahoo `2827.HK` | level | none | 7 | 2007* |
 | `msci_acwi` | MSCI AC World ETF | Markets | Yahoo `XMAW.DE` | level | none | 7 | 2014 |
 | `dxy` | US Dollar Index | Currency | Yahoo `DX-Y.NYB` | level | none | 7 | 1971 |
 | `usd_eur` | $ / € | Currency | FRED `DEXUSEU` | level | none | 14 | 1999 |
 | `cny_usd` | Chinese Yuan / $ | Currency | FRED `DEXCHUS` | level | none | 14 | 1981 |
-| `gold` | Gold | Commodities | Yahoo `GC=F` | level | none | 7 | 2000 |
-| `oil` | Crude Oil (WTI) | Commodities | FRED `DCOILWTICO` | level | none | 14 | 1986 |
-| `copper` | Copper | Commodities | Yahoo `HG=F` | level | none | 7 | 2000 |
+| `gold` | Gold | Commodities | Yahoo `GC=F` | level | none | 7 | 1915* |
+| `oil` | Crude Oil (WTI) | Commodities | FRED `DCOILWTICO` | level | none | 14 | 1946* |
+| `copper` | Copper | Commodities | Yahoo `HG=F` | level | none | 7 | 1959* |
 | `bitcoin` | Bitcoin | Crypto | FRED `CBBTCUSD` | level | none | 7 | 2014 |
 | `gdp` | Real GDP | Output | FRED `GDPC1` | level | none | 200 | 1947 |
 | `housing` | Home Price Index | Prices | FRED `CSUSHPISA` | level | none | 130 | 1987 |
@@ -147,10 +147,16 @@ Series, in registry order (start year from `data/series.json`, 2026-12-17):
 | `fedfunds` | Federal Funds Rate | Interest rates | FRED `FEDFUNDS` | rate | none | 70 | 1954 |
 | `treasury10yr` | 10-Year Treasury Yield | Interest rates | FRED `DGS10` | rate | none | 10 | 1962 |
 | `debt_gdp` | Federal Debt to GDP | Fiscal | FRED `GFDEGDQ188S` | rate | none | 300 | 1966 |
+| `natgas` | Natural Gas | Commodities | Yahoo `NG=F` | level | none | 7 | 2000 |
+| `treasury2yr` | 2-Year Treasury Yield | Interest rates | FRED `DGS2` | rate | none | 10 | 1976 |
+| `ethereum` | Ethereum | Crypto | FRED `CBETHUSD` | level | none | 7 | 2016 |
+| `russell2000` | Russell 2000 | Markets | Yahoo `^RUT` | level | none | 7 | 1987 |
+| `dax` | DAX | Markets | Yahoo `^GDAXI` | level | none | 7 | 1987 |
+| `nikkei` | Nikkei 225 | Markets | Yahoo `^N225` | level | none | 7 | 1965 |
 
-The first eleven come from BRIEF.md; nine others were added on 2026-11-02 (`specs/2026-11-02-more-series/`) and the two FX series on 2026-12-17 (`specs/2026-12-17-picker-roc-recessions/`). Copper is the daily COMEX front-month future `HG=F` in USD per pound since 2026-12-17 (before: the IMF monthly `PCOPPUSDM`); Danish CPI is the Eurostat HICP, as the OECD series stopped in 2025.
+The first eleven come from BRIEF.md; nine others were added on 2026-11-02 (`specs/2026-11-02-more-series/`) the two FX series on 2026-12-17 (`specs/2026-12-17-picker-roc-recessions/`), and the last six on 2026-12-18 (`specs/2026-12-18-long-history/`), at the end so existing series keep their colours. Ethereum comes from Coinbase via FRED, like Bitcoin, which starts earlier than Yahoo's `ETH-USD`. Copper is the daily COMEX front-month future `HG=F` in USD per pound since 2026-12-17 (before: the IMF monthly `PCOPPUSDM`); Danish CPI is the Eurostat HICP, as the OECD series stopped in 2025.
 
-Known data limits: Yahoo has `2827.HK` only from 2024-04-24, so selecting it moves the effective start there; WTI oil was negative on 2020-04-20, so Log is disabled for windows that include that day.
+Known data limits: Yahoo has `2827.HK` only from 2024-04-24 and no history at all for the CSI 300 index `000300.SS`, so the tracker's earlier years are the fund's NAV; monthly history makes the 1W rate of change empty before the daily data starts; WTI oil was negative on 2020-04-20, so Log is disabled for windows that include that day.
 
 Descriptions: our own, 1–2 plain sentences each — what the series measures, its source and frequency.
 
@@ -158,6 +164,7 @@ Descriptions: our own, 1–2 plain sentences each — what the series measures, 
 
 1. Read and validate the registry at startup: ten columns, unique lowercase ids, `source` in {yahoo, fred}, `kind` in {level, rate}, a known `transform`, numeric `max_stale_days` > 0, no empty text fields. Every problem is reported in one error and stops the run.
 2. Fetch each series with full available history: Yahoo adjusted close from `1900-01-01` (quantmod); FRED via its public CSV download (httr2). Three tries, waiting 2 s and 4 s.
+2a. History: when `history/<id>.csv` (`date,value`) exists, its dates before the first fetched date go in front of the fetched data; fetched data wins where both exist, and values are never rescaled. History dates from the first fetched date on are matched to the latest fetched value at most 7 days earlier; fewer than 10 matches, or a median ratio more than 2% from 1, fails the series. The files are static, made once by `history/prepare_history.R` (sources in `history/README.md`): gold (Macrotrends month-end 1915–1967, LBMA daily 1968–2023), oil (Macrotrends month-end from 1946), copper (Macrotrends daily from 1959), Dow Jones (Macrotrends month-end from 1914), CSI 300 tracker (BOCI-Prudential daily NAV from 2007).
 3. Drop NA and duplicate dates; sort by date.
 4. Apply `transform`: `none` passes through, `yoy` = year-over-year percentage change against the same calendar date a year earlier.
 5. Staleness: last observation older than `max_stale_days` → warning; older than twice that → the run fails.
@@ -281,6 +288,7 @@ File name: `<ids joined by +>_<mode>_<from>_<to>_<today>.csv`, e.g. `sp500+nasda
 | --- | --- |
 | `series.csv` | The registry |
 | `get_data.R` | The pipeline (§6.2) |
+| `history/` | Static history files, their prepare script and README (§6.2a) |
 | `index.qmd` | Controls, chart, export |
 | `js/series.js` | Picker groups, indexing, anchoring, rate of change, recession windows, downsampling, colours, export logic — pure functions |
 | `about.qmd` | Purpose, how it works, a sources table built from `data/series.json`, credit to potus-econ-scorecard as inspiration |
@@ -311,7 +319,8 @@ File name: `<ids joined by +>_<mode>_<from>_<to>_<today>.csv`, e.g. `sp500+nasda
 - Daily data reaches `main` through a PR the workflow opens and merges itself — a personal repo can't let GitHub Actions bypass the PR rule.
 - All controls in a top bar, a two-handle date slider instead of From/To inputs — a full-width chart (owner's tweaks).
 - Series picker as one dropdown per topic, in two rows by kind (Prices & indices, Rates), with chips for the selection — saves space as series are added (owner, 2026-12-17; replaces the always-visible checkboxes).
-- Twenty-two series; colours re-assigned on a clash so selected lines never share one.
+- Twenty-eight series; colours re-assigned on a clash so selected lines never share one.
+- Longer history from static files stitched in front of the daily fetch, not from more live sources — the daily run stays on Yahoo and FRED (owner, 2026-12-18).
 - Rate of change lags by date, not by observation count — one rule for daily (250 or 365 a year), monthly and quarterly data.
 - Rate of change as a panel under the chart, for Prices & indices only — to read it next to the series, and a percent change of a rate means nothing (owner, 2026-12-17; replaces the Rate of change display).
 - Recession shading from FRED `USREC`, named in `get_data.R` because it is not a pickable series.
