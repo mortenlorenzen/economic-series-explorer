@@ -21,6 +21,7 @@ Very small phases. Each phase = one branch = one `specs/YYYY-MM-DD-feature-name/
 - [x] Picker, rate of change, recessions — dropdown picker by kind and topic, Rate of change display, US recession shading, two FX series, daily copper, new defaults (`specs/2026-12-17-picker-roc-recessions/`)
 - [x] Rate-of-change panel — rate of change as an optional panel under the chart, Prices & indices only, instead of a Display option (`specs/2026-12-17-roc-panel/`)
 - [x] Long history and more series — static history files for gold, oil, copper, Dow Jones and CSI 300 tracker; six new series (`specs/2026-12-18-long-history/`)
+- [x] FRED API — FRED through its API with a key secret, after the public CSV download started refusing automated requests (`specs/2026-12-19-fred-api/`)
 
 ## Later / maybe
 - BRIEF §6.8: further series, more transforms, shareable URLs, common-frequency resampling.

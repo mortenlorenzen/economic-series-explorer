@@ -28,6 +28,8 @@ jobs:
           use-public-rspm: true
       - uses: r-lib/actions/setup-renv@v2
       - name: Fetch series
+        env:
+          FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
         run: Rscript get_data.R
       # main only takes changes through a PR (protect-main ruleset, no
       # approvals or checks required), so open one and merge it right away.

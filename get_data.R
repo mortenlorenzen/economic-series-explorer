@@ -87,28 +87,46 @@ fetch_yahoo <- function(symbol) {
   tibble::tibble(date = zoo::index(adj), value = as.numeric(adj))
 }
 
-fetch_fred <- function(symbol) {
-  httr2::request("https://fred.stlouisfed.org/graph/fredgraph.csv") |>
-    httr2::req_url_query(id = symbol) |>
-    httr2::req_perform() |>
-    httr2::resp_body_string() |>
-    parse_fred_csv(symbol)
+# The FRED API key, from the environment variable FRED_API_KEY (a repository
+# secret in CI, ~/.Renviron locally). FRED's public CSV download refuses
+# automated requests since 2026-12-19.
+fred_api_key <- function() {
+  key <- Sys.getenv("FRED_API_KEY")
+  if (key == "") stop("FRED_API_KEY is not set", call. = FALSE)
+  key
 }
 
-# FRED's public CSV: observation_date,<symbol>; blank cells are missing.
-parse_fred_csv <- function(text, symbol) {
-  df <- readr::read_csv(
-    I(text), col_types = readr::cols(.default = "c"), na = "", progress = FALSE
-  )
-  if (!identical(names(df), c("observation_date", symbol))) {
-    stop("FRED CSV for ", symbol, " has columns ",
-         paste(names(df), collapse = ", "), call. = FALSE)
+fetch_fred <- function(symbol, key = fred_api_key()) {
+  httr2::request("https://api.stlouisfed.org/fred/series/observations") |>
+    httr2::req_url_query(series_id = symbol, api_key = key, file_type = "json") |>
+    httr2::req_error(body = fred_error_message) |>
+    httr2::req_perform() |>
+    httr2::resp_body_string() |>
+    parse_fred_json(symbol)
+}
+
+# FRED's own reason for a failed request, such as "The series does not exist."
+fred_error_message <- function(resp) {
+  tryCatch(httr2::resp_body_json(resp)$error_message, error = \(e) NULL)
+}
+
+# The API's JSON: an `observations` array of objects with `date` and `value`
+# (both strings; "." is missing). Stops if FRED returned fewer observations
+# than it counted, so a truncated download is never written.
+parse_fred_json <- function(text, symbol) {
+  x <- jsonlite::fromJSON(text, simplifyVector = FALSE)
+  obs <- x$observations
+  if (is.null(obs)) {
+    stop("FRED response for ", symbol, " has no observations", call. = FALSE)
   }
-  df |>
-    dplyr::transmute(
-      date = as.Date(observation_date),
-      value = as.numeric(.data[[symbol]])
-    )
+  if (!is.null(x$count) && x$count > length(obs)) {
+    stop("FRED response for ", symbol, " has ", length(obs), " of ", x$count,
+         " observations", call. = FALSE)
+  }
+  tibble::tibble(
+    date = as.Date(purrr::map_chr(obs, "date")),
+    value = suppressWarnings(as.numeric(purrr::map_chr(obs, "value")))
+  )
 }
 
 fetchers <- list(yahoo = fetch_yahoo, fred = fetch_fred)

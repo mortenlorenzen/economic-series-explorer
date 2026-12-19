@@ -6,7 +6,7 @@
 | Data pipeline | R script `get_data.R` | R 4.6.1 | Good fetchers for FRED and Yahoo |
 | R package pinning | renv, `renv.lock` committed | renv 1.3.1 | CI installs exactly the local versions |
 | Yahoo fetch | quantmod (`getSymbols`, adjusted close) | 0.4.29 | Mature Yahoo fetcher |
-| FRED fetch | httr2 + readr on FRED's public CSV (`fredgraph.csv`) | httr2 1.3.0, readr 2.2.0 | No API key needed (quantmod's FRED method fails without one); tested parser `parse_fred_csv()`; retries via `with_retry()`, as for Yahoo |
+| FRED fetch | httr2 on the FRED API (`fred/series/observations`, JSON) with key `FRED_API_KEY` | httr2 1.3.0, jsonlite 2.0.0 | The public CSV refuses automated requests since 2026-12-19; tested parser `parse_fred_json()`; retries via `with_retry()`, as for Yahoo |
 | JSON | jsonlite | 2.0.0 | Writes `data/*.json` |
 | Data wrangling | dplyr, purrr (tidyverse) | dplyr 1.2.1, purrr 1.2.2 | The R code style below |
 | R tests | testthat | 3.3.2 | Registry validation and transforms on fixtures |
@@ -14,7 +14,7 @@
 | Front end | Observable JS + Observable Plot in `index.qmd` | as bundled with Quarto 1.10.19 | Reactive controls without a JS build step |
 | JS logic + tests | Plain ES module `js/series.js`, `node --test` | Node 26.8.1 | Testable outside the browser |
 | Automation | GitHub Actions: `update-data.yml` (daily), `build-site.yml` | — | Data commit → site rebuild |
-| Data sources | Yahoo Finance (adjusted close), FRED (public CSV) | — | No keys |
+| Data sources | Yahoo Finance (adjusted close), FRED (API) | — | FRED key: repository secret `FRED_API_KEY` in CI, `~/.Renviron` locally |
 
 ## Conventions not visible in code
 - R code: tidyverse (dplyr, purrr, readr, tibble), native pipe `|>`, `<-` assignment, snake_case; calls namespaced (`dplyr::filter()`), no `library()`.
@@ -64,3 +64,4 @@
 - 2026-12-17 — picker, rate of change, recessions (`specs/2026-12-17-picker-roc-recessions/`): `level`/`rate` shown as "Prices & indices"/"Rates"; picker as one dropdown per topic in two rows by kind, with colour chips (replaces the always-visible checkboxes); topic "Rates" renamed "Interest rates"; Rate of change as a third Display (discrete %, rates in pp), lagged by date with a 7-day tolerance instead of `TTR::ROC`'s count of observations, so daily, monthly and quarterly data share one rule; recession shading from FRED `USREC`, written by `get_data.R` to `data/recessions.json` (the one symbol it names itself, since it isn't a series); FX series `DEXUSEU`, `DEXCHUS` in a new Currency topic with the dollar index; copper on daily Yahoo `HG=F` instead of the IMF monthly price; default view S&P 500 alone, actual values, linear; one PR for all of it (owner's choice over four).
 - 2026-12-17 — rate-of-change panel (`specs/2026-12-17-roc-panel/`): rate of change moves from a third Display option to an optional panel under the chart in Indexed and Actual values, Prices & indices only; rate series are left out with a note, because a percent change of a rate means nothing (owner, after seeing the first version).
 - 2026-12-18 — long history and more series (`specs/2026-12-18-long-history/`): static `history/<id>.csv` stitched in front of the fetch for gold, oil, copper, Dow Jones and the CSI 300 tracker, checked for agreement on the overlap and never rescaled, over adding live sources (owner: few sources); `000300.SS` has no history on Yahoo, so the CSI 300 stays the `2827.HK` tracker with the fund's NAV from 2007; six new series (`NG=F`, `DGS2`, `CBETHUSD` over Yahoo `ETH-USD` for the longer Coinbase history, `^RUT`, `^GDAXI`, `^N225`) at the end of the registry.
+- 2026-12-19 — FRED API (`specs/2026-12-19-fred-api/`): FRED's public CSV started refusing every automated request (`403`), so FRED moves to the official API with a key in the secret `FRED_API_KEY`; reverses the 2026-11-02 choice of the CSV over a key secret. A browser user agent to get past the block was ruled out.

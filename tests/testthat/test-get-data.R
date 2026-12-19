@@ -115,18 +115,37 @@ test_that("a single observation is still written as arrays", {
   expect_match(json, '"values":[1.5]', fixed = TRUE)
 })
 
-test_that("parse_fred_csv reads dates and values, blank as NA", {
-  text <- paste(readLines(fixture("fred_dgs10.csv")), collapse = "\n")
-  df <- parse_fred_csv(text, "DGS10")
+fred_fixture <- function(name) {
+  paste(readLines(fixture(name)), collapse = "\n")
+}
+
+test_that("parse_fred_json reads dates and values, \".\" as NA", {
+  df <- parse_fred_json(fred_fixture("fred_dgs10.json"), "DGS10")
   expect_s3_class(df$date, "Date")
   expect_equal(format(df$date), c("1962-01-04", "1962-01-02", "1962-02-12", "1962-01-03"))
   expect_equal(df$value, c(3.99, 4.06, NA, 4.03))
   expect_equal(nrow(clean_series(df, "treasury10yr")), 3)
 })
 
-test_that("parse_fred_csv stops on a header for another symbol", {
-  expect_error(parse_fred_csv("observation_date,UNRATE\n1948-01-01,3.4", "DGS10"),
-               "FRED CSV for DGS10 has columns observation_date, UNRATE")
+test_that("parse_fred_json stops on a response without observations", {
+  expect_error(parse_fred_json('{"error_code":400}', "DGS10"),
+               "FRED response for DGS10 has no observations")
+})
+
+test_that("parse_fred_json stops on a truncated response", {
+  text <- '{"count":3,"observations":[{"date":"2020-01-01","value":"1"}]}'
+  expect_error(parse_fred_json(text, "DGS10"),
+               "FRED response for DGS10 has 1 of 3 observations")
+})
+
+test_that("parse_fred_json returns no rows for an empty response", {
+  df <- parse_fred_json('{"count":0,"observations":[]}', "DGS10")
+  expect_equal(nrow(df), 0)
+})
+
+test_that("fred_api_key stops when FRED_API_KEY is not set", {
+  withr::local_envvar(FRED_API_KEY = "")
+  expect_error(fred_api_key(), "FRED_API_KEY is not set")
 })
 
 test_that("with_retry succeeds after transient failures", {
@@ -151,8 +170,7 @@ test_that("with_retry gives up after three tries with the id and last error", {
 })
 
 cpi_fixture <- function() {
-  text <- paste(readLines(fixture("fred_cpiaucsl.csv")), collapse = "\n")
-  clean_series(parse_fred_csv(text, "CPIAUCSL"), "inflation")
+  clean_series(parse_fred_json(fred_fixture("fred_cpiaucsl.json"), "CPIAUCSL"), "inflation")
 }
 
 test_that("transform none passes the data through", {
@@ -269,7 +287,7 @@ test_that("run_pipeline names every failed series, without doubling ids", {
 })
 
 usrec_fixture <- function() {
-  parse_fred_csv(paste(readLines(fixture("fred_usrec.csv")), collapse = "\n"), "USREC")
+  parse_fred_json(fred_fixture("fred_usrec.json"), "USREC")
 }
 
 test_that("next_month rolls over the year", {

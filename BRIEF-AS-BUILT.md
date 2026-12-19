@@ -54,12 +54,12 @@ A static web app for comparing economic time series on a shared date axis.
 | Layer | Choice | Version | Why |
 |---|---|---|---|
 | Data pipeline | R script `get_data.R` | R 4.6.1 | Good fetchers for FRED and Yahoo |
-| R packages | quantmod (Yahoo), httr2 + readr (FRED CSV), dplyr + purrr, jsonlite, testthat; pinned with renv | see `renv.lock` | CI installs exactly the local versions |
+| R packages | quantmod (Yahoo), httr2 (FRED API), dplyr + purrr, jsonlite, testthat; pinned with renv | see `renv.lock` | CI installs exactly the local versions |
 | Site | Quarto, rendered to GitHub Pages | Quarto 1.10.19 | Static site, OJS built in |
 | Front end | Observable JS + Observable Plot inside `index.qmd` | as bundled with Quarto (Plot 0.6.11) | Reactive controls without a JS build step |
 | JS logic + tests | Plain ES module `js/series.js`, `node --test` | Node 26.8.1 | Testable outside the browser |
 | Automation | GitHub Actions: `update-data.yml` (daily), `build-site.yml` | — | Data change triggers the site build |
-| Data sources | Yahoo Finance (adjusted close), FRED (public CSV download) | — | No keys |
+| Data sources | Yahoo Finance (adjusted close), FRED (API) | — | FRED key in the secret `FRED_API_KEY` (locally `~/.Renviron`) |
 
 Exact versions: `specs/tech-stack.md` and `renv.lock`.
 
@@ -163,7 +163,7 @@ Descriptions: our own, 1–2 plain sentences each — what the series measures, 
 ### 6.2 Pipeline — `get_data.R`
 
 1. Read and validate the registry at startup: ten columns, unique lowercase ids, `source` in {yahoo, fred}, `kind` in {level, rate}, a known `transform`, numeric `max_stale_days` > 0, no empty text fields. Every problem is reported in one error and stops the run.
-2. Fetch each series with full available history: Yahoo adjusted close from `1900-01-01` (quantmod); FRED via its public CSV download (httr2). Three tries, waiting 2 s and 4 s.
+2. Fetch each series with full available history: Yahoo adjusted close from `1900-01-01` (quantmod); FRED via its API with the key from `FRED_API_KEY` (httr2; the public CSV download refuses automated requests since 2026-12-19). Three tries, waiting 2 s and 4 s.
 2a. History: when `history/<id>.csv` (`date,value`) exists, its dates before the first fetched date go in front of the fetched data; fetched data wins where both exist, and values are never rescaled. History dates from the first fetched date on are matched to the latest fetched value at most 7 days earlier; fewer than 10 matches, or a median ratio more than 2% from 1, fails the series. The files are static, made once by `history/prepare_history.R` (sources in `history/README.md`): gold (Macrotrends month-end 1915–1967, LBMA daily 1968–2023), oil (Macrotrends month-end from 1946), copper (Macrotrends daily from 1959), Dow Jones (Macrotrends month-end from 1914), CSI 300 tracker (BOCI-Prudential daily NAV from 2007).
 3. Drop NA and duplicate dates; sort by date.
 4. Apply `transform`: `none` passes through, `yoy` = year-over-year percentage change against the same calendar date a year earlier.
@@ -325,7 +325,7 @@ File name: `<ids joined by +>_<mode>_<from>_<to>_<today>.csv`, e.g. `sp500+nasda
 - Rate of change as a panel under the chart, for Prices & indices only — to read it next to the series, and a percent change of a rate means nothing (owner, 2026-12-17; replaces the Rate of change display).
 - Recession shading from FRED `USREC`, named in `get_data.R` because it is not a pickable series.
 - Default view: S&P 500 alone, as actual values, linear (owner, 2026-12-17).
-- R code in tidyverse style (`|>`, `<-`, snake_case); FRED stays on httr2, because quantmod's FRED method fails without an API key and a key secret isn't worth it.
+- R code in tidyverse style (`|>`, `<-`, snake_case); FRED on httr2 against its API with a key secret, since its public CSV download refuses automated requests (2026-12-19; before, the CSV was kept to avoid a secret).
 - BRIEF.md stays as the original; this file describes the app as built.
 
 ## 8. Links

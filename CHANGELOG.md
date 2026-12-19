@@ -1,5 +1,8 @@
 # Changelog
 
+## 2026-12-19
+- FRED data now comes through FRED's API with a key, after FRED's CSV download started refusing automated requests and the daily update failed
+
 ## 2026-12-18
 - Long history and more series: gold from 1915, oil from 1946, copper from 1959, the Dow from 1914 and the CSI 300 China Tracker from 2007, from static history files stitched in front of the daily data and checked against it where they overlap; new series Natural Gas, 2-Year Treasury Yield, Ethereum, Russell 2000, DAX and Nikkei 225
 
